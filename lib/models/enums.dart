@@ -2,6 +2,7 @@
 
 enum WidgetType {
   gauge,
+  analogGauge,
   level,
   temperature,
   pressure,
@@ -39,6 +40,22 @@ enum WidgetType {
   spcChart,           // نمودار کنترل کیفیت آماری
   animatedPath,       // مسیر متحرک (جریان مایع/گاز در لوله)
   dataTable,          // جدول داده با اتصال تگ
+  // ====== Bar/Segment/Indicator widgets ======
+  singleSegmentBar,    // سگمنت بار تکی (با zones رنگی)
+  batchSegmentBar,     // سگمنت بار دسته‌ای (چندتایی)
+  singleIndicatorBar,  // نشاندهنده میله‌ای تکی (با threshold markers)
+  batchIndicatorBar,   // نشاندهنده میله‌ای دسته‌ای
+  // ====== Industrial widgets ======
+  pump,                // پمپ سانتریفیوژ با انیمیشن چرخش
+  compressor,          // کمپرسور
+  flowMeter,          // فلومتر/جریان‌سنج با فلش متحرک
+  battery,             // نشانگر وضعیت باتری/توان
+  multiStateLed,       // LED چند حالته (۳-۴ رنگ)
+  imageStateLed,       // LED چند حالته با تصویر
+  cylinder,            // سیلندر پنوماتیک/هیدرولیک
+  siloHopper,          // سیلو/هوپر (تانک قیفی)
+  pieChart,            // نمودار دایره‌ای
+  horizontalThermo,    // دماسنج افقی
 }
 
 enum ProtocolType {
@@ -80,6 +97,8 @@ extension WidgetTypeExtension on WidgetType {
     switch (this) {
       case WidgetType.gauge:
         return 'Gauge';
+      case WidgetType.analogGauge:
+        return 'Analog Gauge';
       case WidgetType.level:
         return 'Level';
       case WidgetType.temperature:
@@ -148,6 +167,34 @@ extension WidgetTypeExtension on WidgetType {
         return 'Flow Path';
       case WidgetType.dataTable:
         return 'Data Table';
+      case WidgetType.singleSegmentBar:
+        return 'Segment Bar';
+      case WidgetType.batchSegmentBar:
+        return 'Batch Segments';
+      case WidgetType.singleIndicatorBar:
+        return 'Indicator Bar';
+      case WidgetType.batchIndicatorBar:
+        return 'Batch Indicators';
+      case WidgetType.pump:
+        return 'Pump';
+      case WidgetType.compressor:
+        return 'Compressor';
+      case WidgetType.flowMeter:
+        return 'Flow Meter';
+      case WidgetType.battery:
+        return 'Battery';
+      case WidgetType.multiStateLed:
+        return 'Multi-State LED';
+      case WidgetType.imageStateLed:
+        return 'Image State LED';
+      case WidgetType.cylinder:
+        return 'Cylinder';
+      case WidgetType.siloHopper:
+        return 'Silo / Hopper';
+      case WidgetType.pieChart:
+        return 'Pie Chart';
+      case WidgetType.horizontalThermo:
+        return 'Thermometer H';
     }
   }
 
@@ -174,6 +221,8 @@ extension WidgetTypeExtension on WidgetType {
     switch (this) {
       case WidgetType.gauge:
         return '🔘';
+      case WidgetType.analogGauge:
+        return '🎯';
       case WidgetType.level:
         return '📊';
       case WidgetType.temperature:
@@ -242,6 +291,34 @@ extension WidgetTypeExtension on WidgetType {
         return '〰️';
       case WidgetType.dataTable:
         return '📋';
+      case WidgetType.singleSegmentBar:
+        return '🧩';
+      case WidgetType.batchSegmentBar:
+        return '📊';
+      case WidgetType.singleIndicatorBar:
+        return '🎯';
+      case WidgetType.batchIndicatorBar:
+        return '📏';
+      case WidgetType.pump:
+        return '💧';
+      case WidgetType.compressor:
+        return '🔩';
+      case WidgetType.flowMeter:
+        return '🌊';
+      case WidgetType.battery:
+        return '🔋';
+      case WidgetType.multiStateLed:
+        return '🌈';
+      case WidgetType.imageStateLed:
+        return '🖼️';
+      case WidgetType.cylinder:
+        return '🧪';
+      case WidgetType.siloHopper:
+        return '⛽';
+      case WidgetType.pieChart:
+        return '🥧';
+      case WidgetType.horizontalThermo:
+        return '🌡️';
     }
   }
 }

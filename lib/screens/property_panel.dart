@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/enums.dart';
@@ -485,6 +487,124 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
         _numberField('History Points', w.trendPoints.toDouble(), (v) => _update(w.copyWith(trendPoints: v.toInt()))),
       ],
 
+      // ====== فیلدهای Bar/Segment/Indicator ======
+      if (w.type == WidgetType.singleSegmentBar ||
+          w.type == WidgetType.batchSegmentBar ||
+          w.type == WidgetType.singleIndicatorBar ||
+          w.type == WidgetType.batchIndicatorBar) ...[
+        _field('Orientation', DropdownButtonFormField<String>(
+          initialValue: w.barOrientation,
+          dropdownColor: const Color(0xFF1E293B),
+          style: const TextStyle(color: Colors.white, fontSize: 12),
+          decoration: _inputDecoration(),
+          items: const [
+            DropdownMenuItem(value: 'vertical', child: Text('│ Vertical')),
+            DropdownMenuItem(value: 'horizontal', child: Text('─ Horizontal')),
+          ],
+          onChanged: (v) => _update(w.copyWith(barOrientation: v ?? 'vertical')),
+        )),
+        _numberField('Bar Thickness (0=auto)', w.barThickness, (v) => _update(w.copyWith(barThickness: v.clamp(0.0, 200.0)))),
+        if (w.type == WidgetType.batchSegmentBar || w.type == WidgetType.batchIndicatorBar) ...[
+          _numberField('Gap between items', w.barGap, (v) => _update(w.copyWith(barGap: v))),
+        ],
+        // Flags
+        if (w.type == WidgetType.singleSegmentBar || w.type == WidgetType.singleIndicatorBar) ...[
+          _boolField('Show Zones', w.barShowZones, (v) => _update(w.copyWith(barShowZones: v))),
+        ],
+        if (w.type == WidgetType.singleIndicatorBar || w.type == WidgetType.batchIndicatorBar) ...[
+          _boolField('Show Markers', w.barShowMarkers, (v) => _update(w.copyWith(barShowMarkers: v))),
+        ],
+        if (w.type == WidgetType.singleIndicatorBar) ...[
+          _boolField('Show Pointer', w.barShowPointer, (v) => _update(w.copyWith(barShowPointer: v))),
+        ],
+        _boolField('Show Values', w.barShowValues, (v) => _update(w.copyWith(barShowValues: v))),
+        _boolField('Show Labels', w.barShowLabels, (v) => _update(w.copyWith(barShowLabels: v))),
+        // Zone editor برای single types
+        if ((w.type == WidgetType.singleSegmentBar || w.type == WidgetType.singleIndicatorBar) && w.segmentZones.isNotEmpty) ...[
+          _field('Segment Zones', Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: w.segmentZones.asMap().entries.map((entry) {
+              final z = entry.value;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(width: 12, height: 12,
+                        decoration: BoxDecoration(
+                          color: colorFromHex(z['color'] as String? ?? '#22C55E'),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text('${z['label']}',
+                          style: const TextStyle(color: Colors.white70, fontSize: 9)),
+                      const Spacer(),
+                      Text('${z['value']}',
+                          style: const TextStyle(color: Color(0xFF64748B), fontSize: 9)),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          )),
+        ],
+        // Item editor برای batch types
+        if (w.type == WidgetType.batchSegmentBar || w.type == WidgetType.batchIndicatorBar) ...[
+          _field('${w.barItems.length} items', GestureDetector(
+            onTap: () => _editBarItems(w),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.edit, size: 12, color: Colors.blue),
+                  SizedBox(width: 4),
+                  Text('Tap to edit items',
+                      style: TextStyle(color: Colors.blue, fontSize: 10)),
+                ],
+              ),
+            ),
+          )),
+        ],
+        // Marker editor برای indicator types
+        if (w.type == WidgetType.singleIndicatorBar && w.barShowMarkers) ...[
+          _field('Threshold Markers', Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: w.barMarkers.asMap().entries.map((entry) {
+              final m = entry.value;
+              return Container(
+                padding: const EdgeInsets.all(3),
+                margin: const EdgeInsets.only(bottom: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Row(
+                  children: [
+                    Container(width: 8, height: 1,
+                      color: colorFromHex(m['color'] as String? ?? '#EF4444'),
+                    ),
+                    const SizedBox(width: 4),
+                    Text('${m['label']} @ ${m['value']}',
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 8)),
+                  ],
+                ),
+              );
+            }).toList(),
+          )),
+        ],
+      ],
+
       // ====== فیلدهای مخصوص ویجت محاسباتی ======
       if (w.type == WidgetType.calculated) ...[
         _field('Formula', Column(
@@ -610,6 +730,19 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
           )),
       ],
 
+      // ====== فیلدهای PieChart ======
+      if (w.type == WidgetType.pieChart) ...[
+        _field('Info', Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.blue.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: const Text('Pie Chart displays distribution using tag history data.\nEach segment = 1 data point.',
+              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9)),
+        )),
+      ],
+
       // ====== فیلدهای مخصوص ویجت‌های داده‌ای ======
       if (!isStatic) ...[
         _field('Unit', DropdownButtonFormField<String>(
@@ -639,15 +772,282 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
         ]),
       ],
       if (w.states.isNotEmpty)
-        _field('Current State', DropdownButtonFormField<String>(
-          initialValue: w.currentState ?? 'unknown',
-          dropdownColor: const Color(0xFF1E293B),
-          style: const TextStyle(color: Colors.white, fontSize: 12),
-          decoration: _inputDecoration(),
-          items: w.states.entries.map((e) {
-            return DropdownMenuItem(value: e.key, child: Text(e.value.label));
-          }).toList(),
-          onChanged: (v) => _update(w.copyWith(currentState: v)),
+        _field('States', Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // لیست stateها
+            ...w.states.entries.map((entry) {
+              final stateKey = entry.key;
+              final state = entry.value;
+              final isActive = w.currentState == stateKey;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 4),
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: isActive ? Colors.blue.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: isActive ? Colors.blue.withValues(alpha: 0.3) : const Color(0xFF334155),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        // Color dot
+                        GestureDetector(
+                          onTap: () => _showColorPicker(state.color, (newColor) {
+                            final newStates = Map<String, StateConfig>.from(w.states);
+                            newStates[stateKey] = StateConfig(
+                              label: state.label,
+                              color: newColor,
+                              tagId: state.tagId,
+                              blink: state.blink,
+                              blinkSpeed: state.blinkSpeed,
+                              imageUrl: state.imageUrl,
+                            );
+                            _update(w.copyWith(states: newStates));
+                          }),
+                          child: Container(
+                            width: 14, height: 14,
+                            decoration: BoxDecoration(
+                              color: colorFromHex(state.color),
+                              borderRadius: BorderRadius.circular(3),
+                              border: Border.all(color: Colors.white24),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        // State key label
+                        Text(stateKey,
+                            style: TextStyle(
+                              color: isActive ? Colors.blue : Colors.white70,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            )),
+                        if (isActive)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 4),
+                            child: Icon(Icons.check_circle, size: 10, color: Colors.blue),
+                          ),
+                        const Spacer(),
+                        // Activate button
+                        GestureDetector(
+                          onTap: () => _update(w.copyWith(currentState: stateKey)),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.blue.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: const Text('Activate',
+                                style: TextStyle(color: Colors.blue, fontSize: 8)),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        // Remove state
+                        if (w.states.length > 1)
+                          GestureDetector(
+                            onTap: () {
+                              final newStates = Map<String, StateConfig>.from(w.states);
+                              newStates.remove(stateKey);
+                              _update(w.copyWith(
+                                states: newStates,
+                                currentState: w.currentState == stateKey
+                                    ? newStates.keys.first
+                                    : w.currentState,
+                              ));
+                            },
+                            child: const Icon(Icons.close, size: 12, color: Colors.red),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        // Label field
+                        Expanded(
+                          child: SizedBox(
+                            height: 24,
+                            child: TextField(
+                              controller: TextEditingController(text: state.label)
+                                ..selection = TextSelection.fromPosition(
+                                    TextPosition(offset: state.label.length)),
+                              style: const TextStyle(color: Colors.white, fontSize: 10),
+                              decoration: const InputDecoration(
+                                hintText: 'Label',
+                                hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 9),
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                filled: true,
+                                fillColor: Color(0xFF0F172A),
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (v) {
+                                final newStates = Map<String, StateConfig>.from(w.states);
+                                newStates[stateKey] = StateConfig(
+                                  label: v,
+                                  color: state.color,
+                                  tagId: state.tagId,
+                                  blink: state.blink,
+                                  blinkSpeed: state.blinkSpeed,
+                                  imageUrl: state.imageUrl,
+                                );
+                                _update(w.copyWith(states: newStates));
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () => _showStateTagSelector(state, (tagId) {
+                            final newStates = Map<String, StateConfig>.from(w.states);
+                            newStates[stateKey] = StateConfig(
+                              label: state.label,
+                              color: state.color,
+                              tagId: tagId,
+                              blink: state.blink,
+                              blinkSpeed: state.blinkSpeed,
+                              imageUrl: state.imageUrl,
+                            );
+                            _update(w.copyWith(states: newStates));
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: state.tagId != null && state.tagId!.isNotEmpty
+                                  ? Colors.green.withValues(alpha: 0.15)
+                                  : Colors.grey.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(3),
+                              border: Border.all(
+                                color: state.tagId != null && state.tagId!.isNotEmpty
+                                    ? Colors.green.withValues(alpha: 0.4)
+                                    : Colors.grey.withValues(alpha: 0.3),
+                                width: 0.5,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.tag, size: 10,
+                                    color: state.tagId != null && state.tagId!.isNotEmpty
+                                        ? Colors.green : Colors.white54),
+                                const SizedBox(width: 2),
+                                Text(
+                                  state.tagId != null && state.tagId!.isNotEmpty
+                                      ? state.tagId!.split('.').last
+                                      : 'Tag',
+                                  style: TextStyle(
+                                    color: state.tagId != null && state.tagId!.isNotEmpty
+                                        ? Colors.green : Colors.white54,
+                                    fontSize: 8,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    // Image URL field + File picker button
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 24,
+                            child: TextField(
+                              controller: TextEditingController(text: state.imageUrl)
+                                ..selection = TextSelection.fromPosition(
+                                    TextPosition(offset: state.imageUrl.length)),
+                              style: const TextStyle(color: Colors.cyan, fontSize: 10),
+                              decoration: const InputDecoration(
+                                hintText: 'Image URL or 📁 pick',
+                                hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 9),
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                filled: true,
+                                fillColor: Color(0xFF0F172A),
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.image, size: 12, color: Color(0xFF64748B)),
+                              ),
+                              onChanged: (v) {
+                                final newStates = Map<String, StateConfig>.from(w.states);
+                                newStates[stateKey] = StateConfig(
+                                  label: state.label,
+                                  color: state.color,
+                                  tagId: state.tagId,
+                                  blink: state.blink,
+                                  blinkSpeed: state.blinkSpeed,
+                                  imageUrl: v,
+                                );
+                                _update(w.copyWith(states: newStates));
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        // File picker button
+                        GestureDetector(
+                          onTap: () => _pickStateImage((dataUri) {
+                            final newStates = Map<String, StateConfig>.from(w.states);
+                            newStates[stateKey] = StateConfig(
+                              label: state.label,
+                              color: state.color,
+                              tagId: state.tagId,
+                              blink: state.blink,
+                              blinkSpeed: state.blinkSpeed,
+                              imageUrl: dataUri,
+                            );
+                            _update(w.copyWith(states: newStates));
+                          }),
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: Colors.cyan.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: Colors.cyan.withValues(alpha: 0.4)),
+                            ),
+                            child: const Icon(Icons.folder_open, size: 13, color: Colors.cyan),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+            // Add state button
+            const SizedBox(height: 4),
+            GestureDetector(
+              onTap: () {
+                final count = w.states.length;
+                final newKey = 'state${count + 1}';
+                final newStates = Map<String, StateConfig>.from(w.states);
+                newStates[newKey] = const StateConfig(label: 'New', color: '#3B82F6');
+                _update(w.copyWith(states: newStates));
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.green.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: Colors.green.withValues(alpha: 0.2)),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add, size: 12, color: Colors.green),
+                    SizedBox(width: 4),
+                    Text('Add State',
+                        style: TextStyle(color: Colors.green, fontSize: 10)),
+                  ],
+                ),
+              ),
+            ),
+          ],
         )),
     ];
   }
@@ -1077,6 +1477,489 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ],
         ),
+      ),
+    );
+  }
+
+  // ====== BAR ITEMS EDITOR DIALOG ======
+  void _editBarItems(ScadaWidget w) async {
+    final newItems = List<Map<String, dynamic>>.from(w.barItems);
+    final labelCtrl = TextEditingController();
+    final valueCtrl = TextEditingController(text: '50');
+    final unitCtrl = TextEditingController();
+    String selectedColor = w.primaryColor;
+    String? selectedTagName;
+    final colors = ['#3B82F6', '#22C55E', '#EF4444', '#EAB308', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
+
+    // Fetch available tags for the dialog
+    final api = ref.read(apiServiceProvider);
+    List<Map<String, dynamic>> availableTags = [];
+    try {
+      final res = await api.get('/tags');
+      availableTags = List<Map<String, dynamic>>.from(res['tags'] ?? []);
+    } catch (_) {}
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Edit Bar Items', style: TextStyle(color: Colors.white, fontSize: 14)),
+          content: SizedBox(
+            width: 400,
+            height: 480,
+            child: Column(
+              children: [
+                // Add new item form
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 30,
+                              child: TextField(
+                                controller: labelCtrl,
+                                style: const TextStyle(color: Colors.white, fontSize: 11),
+                                decoration: const InputDecoration(
+                                  hintText: 'Label',
+                                  hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 10),
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                  filled: true,
+                                  fillColor: Color(0xFF0F172A),
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          SizedBox(
+                            width: 50,
+                            height: 30,
+                            child: TextField(
+                              controller: valueCtrl,
+                              style: const TextStyle(color: Colors.white, fontSize: 11),
+                              decoration: const InputDecoration(
+                                hintText: 'Val',
+                                hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 10),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                                filled: true,
+                                fillColor: Color(0xFF0F172A),
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          SizedBox(
+                            width: 40,
+                            height: 30,
+                            child: TextField(
+                              controller: unitCtrl,
+                              style: const TextStyle(color: Colors.white, fontSize: 11),
+                              decoration: const InputDecoration(
+                                hintText: 'U',
+                                hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 10),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                                filled: true,
+                                fillColor: Color(0xFF0F172A),
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          GestureDetector(
+                            onTap: () {
+                              final val = double.tryParse(valueCtrl.text) ?? 0;
+                              final item = <String, dynamic>{
+                                'label': labelCtrl.text.isNotEmpty ? labelCtrl.text : 'Item ${newItems.length + 1}',
+                                'value': val,
+                                'unit': unitCtrl.text,
+                                'color': selectedColor,
+                              };
+                              if (selectedTagName != null) {
+                                item['tagId'] = selectedTagName;
+                              }
+                              newItems.add(item);
+                              labelCtrl.clear();
+                              valueCtrl.text = '50';
+                              unitCtrl.clear();
+                              selectedTagName = null;
+                              setDialogState(() {});
+                            },
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: Colors.green,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Icon(Icons.add, color: Colors.white, size: 16),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          ...colors.map((c) => GestureDetector(
+                            onTap: () => setDialogState(() => selectedColor = c),
+                            child: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: colorFromHex(c),
+                                borderRadius: BorderRadius.circular(3),
+                                border: Border.all(
+                                  color: selectedColor == c ? Colors.white : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                          )),
+                          const SizedBox(width: 4),
+                          // Tag selector button
+                          GestureDetector(
+                            onTap: () {
+                              if (availableTags.isEmpty) return;
+                              _showBarItemTagSelector(ctx, availableTags, (tagName) {
+                                selectedTagName = tagName;
+                                setDialogState(() {});
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: selectedTagName != null
+                                    ? Colors.green.withValues(alpha: 0.2)
+                                    : Colors.grey.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(3),
+                                border: Border.all(
+                                  color: selectedTagName != null ? Colors.green : Colors.grey,
+                                  width: 0.5,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.tag, size: 10, color: Colors.white70),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    selectedTagName != null ? selectedTagName!.split('.').last : 'Tag',
+                                    style: TextStyle(
+                                      color: selectedTagName != null ? Colors.green : Colors.white54,
+                                      fontSize: 8,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // Items list
+                Expanded(
+                  child: newItems.isEmpty
+                      ? const Center(child: Text('No items. Add one above.', style: TextStyle(color: Color(0xFF64748B))))
+                      : ListView.builder(
+                          itemCount: newItems.length,
+                          itemBuilder: (_, idx) {
+                            final item = newItems[idx];
+                            final hasTag = item['tagId'] != null && item['tagId'].toString().isNotEmpty;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 3),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 12, height: 12,
+                                    decoration: BoxDecoration(
+                                      color: colorFromHex(item['color'] as String? ?? '#3B82F6'),
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('${item['label'] ?? ''}',
+                                            style: const TextStyle(color: Colors.white, fontSize: 11)),
+                                        if (hasTag)
+                                          Text('🔗 ${item['tagId']}',
+                                              style: const TextStyle(color: Color(0xFF22C55E), fontSize: 8)),
+                                      ],
+                                    ),
+                                  ),
+                                  Text('${item['value'] ?? 0} ${item['unit'] ?? ''}',
+                                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                                  const SizedBox(width: 4),
+                                  // Tag selector for existing item
+                                  if (availableTags.isNotEmpty)
+                                    GestureDetector(
+                                      onTap: () {
+                                        _showBarItemTagSelector(ctx, availableTags, (tagName) {
+                                          newItems[idx] = {...item, 'tagId': tagName};
+                                          setDialogState(() {});
+                                        });
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: BoxDecoration(
+                                          color: hasTag
+                                              ? Colors.green.withValues(alpha: 0.15)
+                                              : Colors.grey.withValues(alpha: 0.1),
+                                          borderRadius: BorderRadius.circular(3),
+                                        ),
+                                        child: Icon(
+                                          hasTag ? Icons.link : Icons.link,
+                                          size: 12,
+                                          color: hasTag ? Colors.green : Colors.grey,
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(width: 4),
+                                  GestureDetector(
+                                    onTap: () {
+                                      newItems.removeAt(idx);
+                                      setDialogState(() {});
+                                    },
+                                    child: const Icon(Icons.close, color: Colors.red, size: 14),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                _update(w.copyWith(barItems: newItems));
+                Navigator.pop(ctx);
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+              child: const Text('Save', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Show a compact tag selector for bar items
+  // ====== STATE TAG SELECTOR DIALOG ======
+  void _pickStateImage(Function(String) onSelected) async {
+    const allowedExtensions = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: allowedExtensions,
+        withData: true,
+      );
+
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.first;
+      final bytes = file.bytes;
+
+      if (bytes == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not read file'), backgroundColor: Colors.red),
+          );
+        }
+        return;
+      }
+
+      // محدودیت سایز: حداکثر 500 کیلوبایت
+      if (bytes.length > 500 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Image too large! Maximum 500 KB allowed.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
+      // آپلود به سرور
+      try {
+        final api = ref.read(apiServiceProvider);
+        final base64Data = base64Encode(bytes);
+        final imageUrl = await api.uploadImage(
+          filename: file.name,
+          base64Data: base64Data,
+        );
+
+        onSelected(imageUrl);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ ${file.name} uploaded (${(bytes.length / 1024).toStringAsFixed(1)} KB)'),
+              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Upload failed: $e'), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('File picker error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _showStateTagSelector(StateConfig state, Function(String) onSelected) async {
+    final api = ref.read(apiServiceProvider);
+    List<Map<String, dynamic>> tags = [];
+    try {
+      final res = await api.get('/tags');
+      tags = List<Map<String, dynamic>>.from(res['tags'] ?? []);
+    } catch (_) {}
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('🏷️ Select Tag for State', style: TextStyle(color: Colors.white, fontSize: 13)),
+        content: SizedBox(
+          width: 300, height: 400,
+          child: Column(
+            children: [
+              // Current binding and clear option
+              if (state.tagId != null && state.tagId!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GestureDetector(
+                    onTap: () {
+                      onSelected('');
+                      Navigator.pop(ctx);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                      ),
+                      child: Center(
+                        child: Text('✕ Clear: ${state.tagId}',
+                            style: const TextStyle(color: Colors.red, fontSize: 10)),
+                      ),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: tags.isEmpty
+                    ? const Center(child: Text('No tags', style: TextStyle(color: Color(0xFF64748B))))
+                    : ListView.builder(
+                        itemCount: tags.length,
+                        itemBuilder: (_, i) {
+                          final t = tags[i];
+                          return ListTile(
+                            dense: true,
+                            leading: Container(
+                              width: 6, height: 6,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: (t['isActive'] == true) ? Colors.green : Colors.grey,
+                              ),
+                            ),
+                            title: Text(t['name'] ?? '',
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500)),
+                            subtitle: Text('${t['group'] ?? ''} • ${t['unit'] ?? ''}',
+                                style: const TextStyle(color: Color(0xFF64748B), fontSize: 9)),
+                            onTap: () {
+                              onSelected(t['name'].toString());
+                              Navigator.pop(ctx);
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ],
+      ),
+    );
+  }
+
+  void _showBarItemTagSelector(BuildContext parentCtx, List<Map<String, dynamic>> tags, Function(String) onSelected) {
+    showDialog(
+      context: parentCtx,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('🏷️ Select Tag for Bar Item', style: TextStyle(color: Colors.white, fontSize: 13)),
+        content: SizedBox(
+          width: 300, height: 400,
+          child: tags.isEmpty
+              ? const Center(child: Text('No tags', style: TextStyle(color: Color(0xFF64748B))))
+              : ListView.builder(
+                  itemCount: tags.length,
+                  itemBuilder: (_, i) {
+                    final t = tags[i];
+                    return ListTile(
+                      dense: true,
+                      leading: Container(
+                        width: 6, height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: (t['isActive'] == true) ? Colors.green : Colors.grey,
+                        ),
+                      ),
+                      title: Text(t['name'] ?? '',
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500)),
+                      subtitle: Text('${t['group'] ?? ''} • ${t['unit'] ?? ''}',
+                          style: const TextStyle(color: Color(0xFF64748B), fontSize: 9)),
+                      onTap: () {
+                        onSelected(t['name'].toString());
+                        Navigator.pop(ctx);
+                      },
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ],
       ),
     );
   }

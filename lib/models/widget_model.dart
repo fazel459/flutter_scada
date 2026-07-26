@@ -226,16 +226,41 @@ class LedDualConfig {
   }
 }
 
-/// Multi-state config for widgets like gate valve
+/// Multi-state config for widgets like gate valve / multi-state LED
 class StateConfig {
   final String label;
   final String color;
+  final String? tagId;
+  final bool blink;
+  final double blinkSpeed;
+  final String imageUrl;  // آدرس تصویر برای ImageStateLed
 
-  const StateConfig({required this.label, required this.color});
+  const StateConfig({
+    required this.label,
+    required this.color,
+    this.tagId,
+    this.blink = false,
+    this.blinkSpeed = 500,
+    this.imageUrl = '',
+  });
 
-  Map<String, dynamic> toJson() => {'label': label, 'color': color};
+  Map<String, dynamic> toJson() => {
+    'label': label,
+    'color': color,
+    'tagId': tagId,
+    'blink': blink,
+    'blinkSpeed': blinkSpeed,
+    'imageUrl': imageUrl,
+  };
   factory StateConfig.fromJson(Map<String, dynamic> json) =>
-      StateConfig(label: json['label'], color: json['color']);
+      StateConfig(
+        label: json['label'],
+        color: json['color'],
+        tagId: json['tagId'],
+        blink: json['blink'] ?? false,
+        blinkSpeed: (json['blinkSpeed'] ?? 500).toDouble(),
+        imageUrl: json['imageUrl'] ?? '',
+      );
 }
 
 /// Main widget model
@@ -334,6 +359,19 @@ class ScadaWidget {
   double spcTarget; // Target/Center Line
   int trendPoints;  // تعداد نقاط تاریخچه
 
+  // ====== Bar/Segment/Indicator properties ======
+  String barOrientation;      // 'vertical' یا 'horizontal'
+  List<Map<String, dynamic>> segmentZones; // [{value, color, label}] برای zones رنگی
+  List<Map<String, dynamic>> barItems;     // [{label, value, unit, color}] برای batch
+  List<Map<String, dynamic>> barMarkers;   // [{value, label, color}] برای threshold markers
+  bool barShowZones;
+  bool barShowMarkers;
+  bool barShowValues;
+  bool barShowLabels;
+  bool barShowPointer;
+  double barGap;              // فاصله بین بارها در حالت batch
+  double barThickness;        // ضخامت بار (0 = خودکار متناسب با سایز)
+
   // ====== Static/Graphic widget properties ======
   String staticText;          // متن برای Label
   double staticFontSize;      // اندازه فونت
@@ -420,6 +458,17 @@ class ScadaWidget {
     this.spcLcl = 20,
     this.spcTarget = 50,
     this.trendPoints = 30,
+    this.barOrientation = 'vertical',
+    List<Map<String, dynamic>>? segmentZones,
+    List<Map<String, dynamic>>? barItems,
+    List<Map<String, dynamic>>? barMarkers,
+    this.barShowZones = true,
+    this.barShowMarkers = true,
+    this.barShowValues = true,
+    this.barShowLabels = true,
+    this.barShowPointer = true,
+    this.barThickness = 0,
+    this.barGap = 4,
     this.staticText = '',
     this.staticFontSize = 16,
     this.staticFontColor = '#FFFFFF',
@@ -437,23 +486,58 @@ class ScadaWidget {
     this.staticRotation = 0,
     this.staticArrowDir = 'right',
     this.staticPanelTitle = 'Panel',
-  }) : tableCells = tableCells ?? [],
+  }) : segmentZones = segmentZones ?? _defaultSegmentZones(type),
+       barItems = barItems ?? [],
+       barMarkers = barMarkers ?? _defaultBarMarkers(),
+       tableCells = tableCells ?? [],
        calcInputTags = calcInputTags ?? [],
        states = states ??
             (ScadaWidget._stateWidgetTypes.contains(type)
-                ? {
-                    'open': const StateConfig(label: 'Open', color: '#22C55E'),
-                    'closed': const StateConfig(label: 'Closed', color: '#EF4444'),
-                    'partial': const StateConfig(label: 'Partial', color: '#EAB308'),
-                    'unknown': const StateConfig(label: 'Unknown', color: '#94A3B8'),
-                  }
-                : {});
+                ? (type == WidgetType.multiStateLed || type == WidgetType.imageStateLed
+                    ? {
+                        'normal': const StateConfig(label: 'Normal', color: '#22C55E'),
+                        'warning': const StateConfig(label: 'Warning', color: '#EAB308'),
+                        'alarm': const StateConfig(label: 'Alarm', color: '#EF4444'),
+                        'standby': const StateConfig(label: 'Standby', color: '#3B82F6'),
+                      }
+                    : {
+                        'open': const StateConfig(label: 'Open', color: '#22C55E'),
+                        'closed': const StateConfig(label: 'Closed', color: '#EF4444'),
+                        'partial': const StateConfig(label: 'Partial', color: '#EAB308'),
+                        'unknown': const StateConfig(label: 'Unknown', color: '#94A3B8'),
+                      })
+                : {}) {
+    // اگر currentState تنظیم نشده و widget state دارد، اولین state را فعال کن
+    if (currentState == null && this.states.isNotEmpty) {
+      currentState = this.states.keys.first;
+    }
+  }
 
   static const List<WidgetType> _stateWidgetTypes = [
     WidgetType.gateValve,
     WidgetType.controlValve,
     WidgetType.statusIndicator,
+    WidgetType.multiStateLed,
+    WidgetType.imageStateLed,
   ];
+
+  static List<Map<String, dynamic>> _defaultSegmentZones(WidgetType type) {
+    if (type == WidgetType.singleSegmentBar || type == WidgetType.singleIndicatorBar) {
+      return [
+        {'value': 33, 'color': '#22C55E', 'label': 'Low'},
+        {'value': 66, 'color': '#EAB308', 'label': 'Medium'},
+        {'value': 100, 'color': '#EF4444', 'label': 'High'},
+      ];
+    }
+    return [];
+  }
+
+  static List<Map<String, dynamic>> _defaultBarMarkers() {
+    return [
+      {'value': 25, 'label': 'LL', 'color': '#EF4444'},
+      {'value': 75, 'label': 'HH', 'color': '#EF4444'},
+    ];
+  }
 
   /// Scaled value using zero/span/offset/multiplier
   double get scaledValue {
@@ -545,6 +629,18 @@ class ScadaWidget {
     double? spcLcl,
     double? spcTarget,
     int? trendPoints,
+    String? barOrientation,
+    List<Map<String, dynamic>>? segmentZones,
+    List<Map<String, dynamic>>? barItems,
+    List<Map<String, dynamic>>? barMarkers,
+    bool? barShowZones,
+    bool? barShowMarkers,
+    bool? barShowValues,
+    bool? barShowLabels,
+    bool? barShowPointer,
+    Map<String, StateConfig>? states,
+    double? barThickness,
+    double? barGap,
     String? staticText,
     double? staticFontSize,
     String? staticFontColor,
@@ -582,7 +678,7 @@ class ScadaWidget {
       dataSource: dataSource ?? this.dataSource,
       alarm: alarm ?? this.alarm,
       ledDualConfig: ledDualConfig ?? this.ledDualConfig,
-      states: Map.from(states),
+      states: states ?? Map.from(this.states),
       primaryColor: primaryColor ?? this.primaryColor,
       secondaryColor: secondaryColor ?? this.secondaryColor,
       backgroundColor: backgroundColor ?? this.backgroundColor,
@@ -630,6 +726,17 @@ class ScadaWidget {
       spcLcl: spcLcl ?? this.spcLcl,
       spcTarget: spcTarget ?? this.spcTarget,
       trendPoints: trendPoints ?? this.trendPoints,
+      barOrientation: barOrientation ?? this.barOrientation,
+      segmentZones: segmentZones ?? List.from(this.segmentZones),
+      barItems: barItems ?? List.from(this.barItems),
+      barMarkers: barMarkers ?? List.from(this.barMarkers),
+      barShowZones: barShowZones ?? this.barShowZones,
+      barShowMarkers: barShowMarkers ?? this.barShowMarkers,
+      barShowValues: barShowValues ?? this.barShowValues,
+      barShowLabels: barShowLabels ?? this.barShowLabels,
+      barShowPointer: barShowPointer ?? this.barShowPointer,
+      barThickness: barThickness ?? this.barThickness,
+      barGap: barGap ?? this.barGap,
       staticText: staticText ?? this.staticText,
       staticFontSize: staticFontSize ?? this.staticFontSize,
       staticFontColor: staticFontColor ?? this.staticFontColor,
@@ -722,6 +829,17 @@ class ScadaWidget {
         'spcLcl': spcLcl,
         'spcTarget': spcTarget,
         'trendPoints': trendPoints,
+        'barOrientation': barOrientation,
+        'segmentZones': segmentZones,
+        'barItems': barItems,
+        'barMarkers': barMarkers,
+        'barShowZones': barShowZones,
+        'barShowMarkers': barShowMarkers,
+        'barShowValues': barShowValues,
+        'barShowLabels': barShowLabels,
+        'barShowPointer': barShowPointer,
+        'barThickness': barThickness,
+        'barGap': barGap,
         'staticText': staticText,
         'staticFontSize': staticFontSize,
         'staticFontColor': staticFontColor,
@@ -828,6 +946,23 @@ class ScadaWidget {
       spcLcl: (json['spcLcl'] ?? 20).toDouble(),
       spcTarget: (json['spcTarget'] ?? 50).toDouble(),
       trendPoints: json['trendPoints'] ?? 30,
+      barOrientation: json['barOrientation'] ?? 'vertical',
+      segmentZones: json['segmentZones'] != null
+          ? List<Map<String, dynamic>>.from((json['segmentZones'] as List).map((z) => Map<String, dynamic>.from(z)))
+          : null,
+      barItems: json['barItems'] != null
+          ? List<Map<String, dynamic>>.from((json['barItems'] as List).map((i) => Map<String, dynamic>.from(i)))
+          : null,
+      barMarkers: json['barMarkers'] != null
+          ? List<Map<String, dynamic>>.from((json['barMarkers'] as List).map((m) => Map<String, dynamic>.from(m)))
+          : null,
+      barShowZones: json['barShowZones'] ?? true,
+      barShowMarkers: json['barShowMarkers'] ?? true,
+      barShowValues: json['barShowValues'] ?? true,
+      barShowLabels: json['barShowLabels'] ?? true,
+      barShowPointer: json['barShowPointer'] ?? true,
+      barThickness: (json['barThickness'] ?? 0).toDouble(),
+      barGap: (json['barGap'] ?? 4).toDouble(),
       staticText: json['staticText'] ?? '',
       staticFontSize: (json['staticFontSize'] ?? 16).toDouble(),
       staticFontColor: json['staticFontColor'] ?? '#FFFFFF',
@@ -848,6 +983,15 @@ class ScadaWidget {
     );
     w.minValue = (json['minValue'] ?? 0).toDouble();
     w.maxValue = (json['maxValue'] ?? 100).toDouble();
+    // Migration: اگر MultiStateLed یا ImageStateLed باشد و states خالی است، stateهای پیش‌فرض بده
+    if ((type == WidgetType.multiStateLed || type == WidgetType.imageStateLed) && w.states.isEmpty) {
+      w.states = {
+        'normal': const StateConfig(label: 'Normal', color: '#22C55E'),
+        'warning': const StateConfig(label: 'Warning', color: '#EAB308'),
+        'alarm': const StateConfig(label: 'Alarm', color: '#EF4444'),
+        'standby': const StateConfig(label: 'Standby', color: '#3B82F6'),
+      };
+    }
     return w;
   }
 }

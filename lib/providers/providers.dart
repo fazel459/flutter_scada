@@ -1,6 +1,8 @@
 // ignore_for_file: unused_import, library_private_types_in_public_api
 
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
@@ -63,21 +65,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final res = await _api.login(username, password);
       _api.setToken(res.token);
       await _persistSession(res.token, res.user);
-      state = state.copyWith(user: res.user, token: res.token, isLoading: false);
+      state =
+          state.copyWith(user: res.user, token: res.token, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString().replaceAll('Exception: ', ''));
+      state = state.copyWith(
+          isLoading: false, error: e.toString().replaceAll('Exception: ', ''));
     }
   }
 
-  Future<void> register(String username, String email, String password, String? displayName) async {
+  Future<void> register(String username, String email, String password,
+      String? displayName) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final res = await _api.register(username, email, password, displayName);
       _api.setToken(res.token);
       await _persistSession(res.token, res.user);
-      state = state.copyWith(user: res.user, token: res.token, isLoading: false);
+      state =
+          state.copyWith(user: res.user, token: res.token, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString().replaceAll('Exception: ', ''));
+      state = state.copyWith(
+          isLoading: false, error: e.toString().replaceAll('Exception: ', ''));
     }
   }
 
@@ -176,6 +183,7 @@ class WidgetRuntimeNotifier extends StateNotifier<Map<String, ScadaWidget>> {
               lastDataTime: widget.lastDataTime,
               calcActiveSeconds: widget.calcActiveSeconds,
               tableCells: widget.tableCells,
+              barItems: widget.barItems,
             ),
     };
   }
@@ -189,11 +197,11 @@ class WidgetRuntimeNotifier extends StateNotifier<Map<String, ScadaWidget>> {
   void clear() => state = {};
 }
 
-final widgetRuntimeMapProvider = StateNotifierProvider<WidgetRuntimeNotifier, Map<String, ScadaWidget>>((ref) {
+final widgetRuntimeMapProvider =
+    StateNotifierProvider<WidgetRuntimeNotifier, Map<String, ScadaWidget>>(
+        (ref) {
   return WidgetRuntimeNotifier();
-});
-
-final widgetRuntimeByIdProvider = Provider.family<ScadaWidget?, String>((ref, id) {
+});final widgetRuntimeByIdProvider = Provider.family<ScadaWidget?, String>((ref, id) {
   final map = ref.watch(widgetRuntimeMapProvider);
   return map[id];
 });
@@ -228,11 +236,11 @@ class WidgetHistoryNotifier extends StateNotifier<Map<String, List<double>>> {
   }
 }
 
-final widgetHistoryMapProvider = StateNotifierProvider<WidgetHistoryNotifier, Map<String, List<double>>>((ref) {
+final widgetHistoryMapProvider =
+    StateNotifierProvider<WidgetHistoryNotifier, Map<String, List<double>>>(
+        (ref) {
   return WidgetHistoryNotifier();
-});
-
-final widgetHistoryByIdProvider = Provider.family<List<double>, String>((ref, id) {
+});final widgetHistoryByIdProvider = Provider.family<List<double>, String>((ref, id) {
   final map = ref.watch(widgetHistoryMapProvider);
   return map[id] ?? const [];
 });
@@ -240,11 +248,13 @@ final widgetHistoryByIdProvider = Provider.family<List<double>, String>((ref, id
 // =================== LIVE TAG VALUES (for calculated widgets) ===================
 class LiveTagValueNotifier extends StateNotifier<Map<String, double>> {
   LiveTagValueNotifier() : super({});
-  void setTagValue(String tagName, double value) => state = {...state, tagName: value};
+  void setTagValue(String tagName, double value) =>
+      state = {...state, tagName: value};
   void clear() => state = {};
 }
 
-final liveTagValuesProvider = StateNotifierProvider<LiveTagValueNotifier, Map<String, double>>((ref) {
+final liveTagValuesProvider =
+    StateNotifierProvider<LiveTagValueNotifier, Map<String, double>>((ref) {
   return LiveTagValueNotifier();
 });
 
@@ -256,7 +266,8 @@ class PagesState {
 
   const PagesState({this.pages = const [], this.isLoading = false, this.error});
 
-  PagesState copyWith({List<PageSummary>? pages, bool? isLoading, String? error}) {
+  PagesState copyWith(
+      {List<PageSummary>? pages, bool? isLoading, String? error}) {
     return PagesState(
       pages: pages ?? this.pages,
       isLoading: isLoading ?? this.isLoading,
@@ -276,7 +287,8 @@ class PagesNotifier extends StateNotifier<PagesState> {
       final pages = await _api.getPages();
       state = state.copyWith(pages: pages, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString().replaceAll('Exception: ', ''));
+      state = state.copyWith(
+          isLoading: false, error: e.toString().replaceAll('Exception: ', ''));
     }
   }
 
@@ -306,17 +318,23 @@ class CurrentPageNotifier extends StateNotifier<ScadaPage?> {
 
   Future<void> loadPage(String id) async {
     final page = await _api.getPage(id);
+    // Clear old state FIRST to prevent notifications to disposed listeners
+    _ref.read(widgetRuntimeMapProvider.notifier).clear();
+    _ref.read(widgetHistoryMapProvider.notifier).clear();
+    _ref.read(liveTagValuesProvider.notifier).clear();
     state = page;
     _ref.read(widgetRuntimeMapProvider.notifier).initialize(page.widgets);
     _ref.read(widgetHistoryMapProvider.notifier).initialize(page.widgets);
-    _ref.read(liveTagValuesProvider.notifier).clear();
   }
 
   void setPage(ScadaPage page) {
+    // Clear old state FIRST to prevent notifications to disposed listeners
+    _ref.read(widgetRuntimeMapProvider.notifier).clear();
+    _ref.read(widgetHistoryMapProvider.notifier).clear();
+    _ref.read(liveTagValuesProvider.notifier).clear();
     state = page;
     _ref.read(widgetRuntimeMapProvider.notifier).initialize(page.widgets);
     _ref.read(widgetHistoryMapProvider.notifier).initialize(page.widgets);
-    _ref.read(liveTagValuesProvider.notifier).clear();
   }
 
   void addWidget(ScadaWidget widget) {
@@ -330,10 +348,15 @@ class CurrentPageNotifier extends StateNotifier<ScadaPage?> {
   void updateWidget(ScadaWidget updated) {
     if (state == null) return;
     final next = state!.copyWith(
-      widgets: state!.widgets.map((w) => w.id == updated.id ? updated : w).toList(),
+      widgets:
+          state!.widgets.map((w) => w.id == updated.id ? updated : w).toList(),
     );
     state = next;
-    _ref.read(widgetRuntimeMapProvider.notifier).upsert(updated);
+    try {
+      _ref.read(widgetRuntimeMapProvider.notifier).upsert(updated);
+    } catch (_) {
+      // Ignore lifecycle errors during rapid updates (e.g. drag)
+    }
   }
 
   void removeWidget(String id) {
@@ -357,46 +380,47 @@ class CurrentPageNotifier extends StateNotifier<ScadaPage?> {
   }
 
   void updateWidgetPosition(String widgetId, double x, double y) {
-   if (state == null) return;
-    
+    if (state == null) return;
+
     final index = state!.widgets.indexWhere((w) => w.id == widgetId);
     if (index == -1) return;
-    
+
     final widget = state!.widgets[index];
-    
+
     // اگر تغییر کمتر از 0.5 پیکسل است، نادیده بگیر
     if ((widget.x - x).abs() < 0.5 && (widget.y - y).abs() < 0.5) return;
-    
+
     // کپی لیست با تغییر فقط یک عنصر
     final newWidgets = List<ScadaWidget>.from(state!.widgets);
     newWidgets[index] = widget.copyWith(x: x, y: y);
-    
+
     state = state!.copyWith(widgets: newWidgets);
   }
 
-   /// ✅ متد بهینه برای آپدیت موقعیت و سایز همزمان (برای resize)
-  void updateWidgetBounds(String widgetId, double x, double y, double width, double height) {
+  /// ✅ متد بهینه برای آپدیت موقعیت و سایز همزمان (برای resize)
+  void updateWidgetBounds(
+      String widgetId, double x, double y, double width, double height) {
     if (state == null) return;
-    
+
     final index = state!.widgets.indexWhere((w) => w.id == widgetId);
     if (index == -1) return;
-    
+
     final widget = state!.widgets[index];
-    
+
     final newWidgets = List<ScadaWidget>.from(state!.widgets);
     newWidgets[index] = widget.copyWith(
-      x: x, 
-      y: y, 
-      width: width.clamp(40.0, double.infinity), 
+      x: x,
+      y: y,
+      width: width.clamp(40.0, double.infinity),
       height: height.clamp(40.0, double.infinity),
     );
-    
+
     state = state!.copyWith(widgets: newWidgets);
   }
-
 }
 
-final currentPageProvider = StateNotifierProvider<CurrentPageNotifier, ScadaPage?>((ref) {
+final currentPageProvider =
+    StateNotifierProvider<CurrentPageNotifier, ScadaPage?>((ref) {
   final api = ref.watch(apiServiceProvider);
   return CurrentPageNotifier(api, ref);
 });
@@ -423,14 +447,131 @@ final selectedPaletteTypeProvider = StateProvider<WidgetType?>((ref) => null);
 
 // =================== PANELS VISIBILITY ===================
 final panelsVisibleProvider = StateProvider<Map<String, bool>>((ref) => {
-  'widgetPalette': true,
-  'propertyPanel': true,
-  'alarmPanel': false,
-  'adminPanel': false,
-});
+      'widgetPalette': true,
+      'propertyPanel': true,
+      'alarmPanel': false,
+      'adminPanel': false,
+    });
 
 // =================== THEME ===================
 final currentThemeProvider = StateProvider<String>((ref) => 'dark');
+
+// =================== DATA HISTORY (for Trend Charts) ===================
+class DataHistoryEntry {
+  final double value;
+  final DateTime timestamp;
+  final String unit;
+
+  const DataHistoryEntry({
+    required this.value,
+    required this.timestamp,
+    this.unit = '',
+  });
+
+  factory DataHistoryEntry.fromJson(Map<String, dynamic> json) =>
+      DataHistoryEntry(
+        value: (json['value'] as num).toDouble(),
+        timestamp: DateTime.parse(json['timestamp'] as String),
+        unit: json['unit'] as String? ?? '',
+      );
+}
+
+class DataHistoryState {
+  final Map<String, List<DataHistoryEntry>> historyByWidget;
+  final bool isLoading;
+  final String? error;
+
+  const DataHistoryState({
+    this.historyByWidget = const {},
+    this.isLoading = false,
+    this.error,
+  });
+
+  DataHistoryState copyWith({
+    Map<String, List<DataHistoryEntry>>? historyByWidget,
+    bool? isLoading,
+    String? error,
+  }) {
+    return DataHistoryState(
+      historyByWidget: historyByWidget ?? this.historyByWidget,
+      isLoading: isLoading ?? this.isLoading,
+      error: error,
+    );
+  }
+
+  List<DataHistoryEntry> forWidget(String widgetId) =>
+      historyByWidget[widgetId] ?? [];
+}
+
+class DataHistoryNotifier extends StateNotifier<DataHistoryState> {
+  final ApiService _api;
+
+  DataHistoryNotifier(this._api) : super(const DataHistoryState());
+
+  /// Fetch history for a specific widget/tag
+  Future<void> fetchHistory({
+    required String widgetId,
+    String? tagName,
+    DateTime? from,
+    DateTime? to,
+    int limit = 200,
+  }) async {
+    try {
+      final res = await _api.fetchDataHistory(
+        widgetId: widgetId,
+        tagName: tagName,
+        from: from,
+        to: to,
+        limit: limit,
+      );
+
+      final points = (res['dataPoints'] as List<dynamic>? ?? [])
+          .map((p) => DataHistoryEntry.fromJson(p as Map<String, dynamic>))
+          .toList();
+
+      state = state.copyWith(
+        historyByWidget: {
+          ...state.historyByWidget,
+          widgetId: points,
+        },
+      );
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+    }
+  }
+
+  /// Fetch history for multiple widgets at once
+  Future<void> fetchBatchHistory(List<Map<String, dynamic>> requests) async {
+    try {
+      final res = await _api.post('/data/history/batch', {
+        'widgets': requests,
+      });
+
+      final results = res['results'] as Map<String, dynamic>? ?? {};
+      final newMap =
+          Map<String, List<DataHistoryEntry>>.from(state.historyByWidget);
+
+      for (final entry in results.entries) {
+        final points = (entry.value as List<dynamic>)
+            .map((p) => DataHistoryEntry.fromJson(p as Map<String, dynamic>))
+            .toList();
+        newMap[entry.key] = points;
+      }
+
+      state = state.copyWith(historyByWidget: newMap);
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+    }
+  }
+
+  void clear() => state = const DataHistoryState();
+}
+
+final dataHistoryProvider =
+    StateNotifierProvider<DataHistoryNotifier, DataHistoryState>((ref) {
+  final api = ref.watch(apiServiceProvider);
+  return DataHistoryNotifier(api);
+});
 
 // =================== ALARMS ===================
 class AlarmState {
@@ -459,7 +600,8 @@ class AlarmNotifier extends StateNotifier<AlarmState> {
     state = state.copyWith(isLoading: true);
     try {
       final alarms = await _api.getAlarms(pageId: pageId);
-      state = state.copyWith(alarms: [..._localAlarms, ...alarms], isLoading: false);
+      state = state
+          .copyWith(alarms: [..._localAlarms, ...alarms], isLoading: false);
     } catch (e) {
       state = state.copyWith(isLoading: false);
     }
@@ -474,17 +616,75 @@ class AlarmNotifier extends StateNotifier<AlarmState> {
     // Find in local alarms
     final localIdx = _localAlarms.indexWhere((a) => a.id == alarmId);
     if (localIdx != -1) {
-      _localAlarms[localIdx] = _localAlarms[localIdx].copyWith(acknowledged: true);
-      state = state.copyWith(alarms: [..._localAlarms, ...state.alarms.where((a) => a.id != alarmId)]);
+      _localAlarms.removeAt(localIdx);
+      state = state.copyWith(
+          alarms: state.alarms.where((a) => a.id != alarmId).toList());
       return;
     }
 
     try {
       await _api.acknowledgeAlarm(alarmId);
       state = state.copyWith(
-        alarms: state.alarms.map((a) => a.id == alarmId ? a.copyWith(acknowledged: true) : a).toList(),
+        alarms:
+            state.alarms.where((a) => a.id != alarmId).toList(),
       );
     } catch (_) {}
+  }
+
+  Future<void> updateAlarm(int alarmId, {double? threshold, String? message}) async {
+    // Find in local alarms
+    final localIdx = _localAlarms.indexWhere((a) => a.id == alarmId);
+    if (localIdx != -1) {
+      final updated = _localAlarms[localIdx].copyWith(threshold: threshold, message: message);
+      _localAlarms[localIdx] = updated;
+      state = state.copyWith(
+        alarms: state.alarms.map((a) => a.id == alarmId ? updated : a).toList(),
+      );
+      return;
+    }
+
+    try {
+      await _api.updateAlarm(alarmId, threshold: threshold, message: message);
+      state = state.copyWith(
+        alarms: state.alarms.map((a) {
+          if (a.id != alarmId) return a;
+          return a.copyWith(threshold: threshold, message: message);
+        }).toList(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> deleteAlarm(int alarmId) async {
+    // Find in local alarms
+    final localIdx = _localAlarms.indexWhere((a) => a.id == alarmId);
+    if (localIdx != -1) {
+      _localAlarms.removeAt(localIdx);
+      state = state.copyWith(
+          alarms: state.alarms.where((a) => a.id != alarmId).toList());
+      return;
+    }
+
+    try {
+      await _api.deleteAlarm(alarmId);
+      state = state.copyWith(
+        alarms: state.alarms.where((a) => a.id != alarmId).toList(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> acknowledgeAllAlarms() async {
+    if (state.isLoading) return;
+    state = state.copyWith(isLoading: true);
+    try {
+      final count = await _api.acknowledgeAllAlarms();
+      _localAlarms.clear();
+      state = state.copyWith(
+        alarms: state.alarms.where((a) => a.acknowledged).toList(),
+        isLoading: false,
+      );
+    } catch (_) {
+      state = state.copyWith(isLoading: false);
+    }
   }
 }
 
@@ -531,14 +731,169 @@ class AdminUsersNotifier extends StateNotifier<AdminUsersState> {
   }
 }
 
-final adminUsersProvider = StateNotifierProvider<AdminUsersNotifier, AdminUsersState>((ref) {
+final adminUsersProvider =
+    StateNotifierProvider<AdminUsersNotifier, AdminUsersState>((ref) {
   final api = ref.watch(apiServiceProvider);
   return AdminUsersNotifier(api);
 });
 
-// =================== SERVER TIME ===================
-final serverTimeProvider = StreamProvider<DateTime>((ref) {
-  return Stream.periodic(const Duration(seconds: 1), (_) => DateTime.now());
+// =================== SERVER CONFIG ===================
+class ServerConfig {
+  final Map<String, dynamic> simulation;
+  final Map<String, dynamic> websocket;
+  final Map<String, dynamic> modbus;
+  final Map<String, dynamic> mqtt;
+  final Map<String, dynamic> opcua;
+
+  const ServerConfig({
+    this.simulation = const {'enabled': true},
+    this.websocket = const {'host': '0.0.0.0', 'port': 3000, 'path': '/ws'},
+    this.modbus = const {
+      'defaultHost': '127.0.0.1',
+      'defaultPort': 502,
+      'defaultUnitId': 1
+    },
+    this.mqtt = const {
+      'brokerUrl': 'mqtt://broker.hivemq.com:1883',
+      'defaultPort': 1883,
+      'clientId': 'scada_server'
+    },
+    this.opcua = const {
+      'endpointUrl': 'opc.tcp://localhost:4840',
+      'securityMode': 'none',
+      'securityPolicy': 'none'
+    },
+  });
+
+  factory ServerConfig.fromJson(Map<String, dynamic> json) {
+    return ServerConfig(
+      simulation: Map<String, dynamic>.from(json['simulation'] ?? {}),
+      websocket: Map<String, dynamic>.from(json['websocket'] ?? {}),
+      modbus: Map<String, dynamic>.from(json['modbus'] ?? {}),
+      mqtt: Map<String, dynamic>.from(json['mqtt'] ?? {}),
+      opcua: Map<String, dynamic>.from(json['opcua'] ?? {}),
+    );
+  }
+
+  bool get simulationEnabled => simulation['enabled'] == true;
+}
+
+class ServerConfigNotifier extends StateNotifier<ServerConfig> {
+  final ApiService _api;
+
+  ServerConfigNotifier(this._api) : super(const ServerConfig());
+
+  Future<void> loadConfig() async {
+    try {
+      final res = await _api.get('/admin/config');
+      final config = res['config'] as Map<String, dynamic>?;
+      if (config != null) {
+        state = ServerConfig.fromJson(config);
+      }
+    } catch (e) {
+      debugPrint('❌ Failed to load server config: $e');
+    }
+  }
+
+  Future<void> updateConfig(String key, Map<String, dynamic> value) async {
+    try {
+      await _api.put('/admin/config/$key', {'value': value});
+      await loadConfig();
+    } catch (e) {
+      debugPrint('❌ Failed to update config: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> toggleSimulation(bool enabled) async {
+    await updateConfig('simulation', {'enabled': enabled});
+  }
+
+  /// Test MQTT connection
+  Future<Map<String, dynamic>> testMqttConnection(String brokerUrl) async {
+    try {
+      final res =
+          await _api.post('/admin/config/test/mqtt', {'brokerUrl': brokerUrl});
+      return res;
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  /// Test Modbus connection
+  Future<Map<String, dynamic>> testModbusConnection(
+      String host, int port) async {
+    try {
+      final res = await _api
+          .post('/admin/config/test/modbus', {'host': host, 'port': port});
+      return res;
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  /// Test OPC UA connection
+  Future<Map<String, dynamic>> testOpcuaConnection(String endpointUrl) async {
+    try {
+      final res = await _api
+          .post('/admin/config/test/opcua', {'endpointUrl': endpointUrl});
+      return res;
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  // =================== MQTT / Modbus Start/Stop ===================
+
+  /// Start MQTT broker connection
+  Future<Map<String, dynamic>> startMqttConnection({String? brokerUrl}) async {
+    try {
+      final body = <String, dynamic>{};
+      if (brokerUrl != null) body['brokerUrl'] = brokerUrl;
+      final res = await _api.post('/admin/config/mqtt/start', body);
+      return res;
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  /// Stop MQTT broker connection
+  Future<Map<String, dynamic>> stopMqttConnection({String? brokerUrl}) async {
+    try {
+      final body = <String, dynamic>{};
+      if (brokerUrl != null) body['brokerUrl'] = brokerUrl;
+      final res = await _api.post('/admin/config/mqtt/stop', body);
+      return res;
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  /// Start Modbus connections (refresh tag engine)
+  Future<Map<String, dynamic>> startModbusConnections() async {
+    try {
+      final res = await _api.post('/admin/config/modbus/start', {});
+      return res;
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  /// Stop all Modbus connections
+  Future<Map<String, dynamic>> stopModbusConnections() async {
+    try {
+      final res = await _api.post('/admin/config/modbus/stop', {});
+      return res;
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+}
+
+final serverConfigProvider =
+    StateNotifierProvider<ServerConfigNotifier, ServerConfig>((ref) {
+  final api = ref.watch(apiServiceProvider);
+  return ServerConfigNotifier(api);
 });
 
 // =================== WIDGET TEMPLATES ===================
@@ -558,7 +913,8 @@ class TemplateNotifier extends StateNotifier<List<WidgetTemplate>> {
   }
 }
 
-final templateProvider = StateNotifierProvider<TemplateNotifier, List<WidgetTemplate>>((ref) {
+final templateProvider =
+    StateNotifierProvider<TemplateNotifier, List<WidgetTemplate>>((ref) {
   return TemplateNotifier();
 });
 
@@ -575,9 +931,9 @@ final snapToGridProvider = StateProvider<bool>((ref) => true);
 final smartGuidesEnabledProvider = StateProvider<bool>((ref) => true);
 
 class SmartGuideLines {
-  final List<double> verticalLines;  // خطوط عمودی (x)
+  final List<double> verticalLines; // خطوط عمودی (x)
   final List<double> horizontalLines; // خطوط افقی (y)
-  final List<double> centerVertical;  // خطوط مرکزی عمودی
+  final List<double> centerVertical; // خطوط مرکزی عمودی
   final List<double> centerHorizontal; // خطوط مرکزی افقی
 
   const SmartGuideLines({
@@ -587,10 +943,15 @@ class SmartGuideLines {
     this.centerHorizontal = const [],
   });
 
-  bool get hasAny => verticalLines.isNotEmpty || horizontalLines.isNotEmpty || centerVertical.isNotEmpty || centerHorizontal.isNotEmpty;
+  bool get hasAny =>
+      verticalLines.isNotEmpty ||
+      horizontalLines.isNotEmpty ||
+      centerVertical.isNotEmpty ||
+      centerHorizontal.isNotEmpty;
 }
 
-final activeGuidesProvider = StateProvider<SmartGuideLines>((ref) => const SmartGuideLines());
+final activeGuidesProvider =
+    StateProvider<SmartGuideLines>((ref) => const SmartGuideLines());
 
 // =================== UNDO / REDO ===================
 class UndoRedoNotifier extends StateNotifier<UndoRedoState> {
@@ -651,6 +1012,220 @@ class _UndoResult {
   _UndoResult({required this.state, required this.data});
 }
 
-final undoRedoProvider = StateNotifierProvider<UndoRedoNotifier, UndoRedoState>((ref) {
+final undoRedoProvider =
+    StateNotifierProvider<UndoRedoNotifier, UndoRedoState>((ref) {
   return UndoRedoNotifier();
+});
+
+// =================== SYSTEM STATUS ===================
+class SystemStatus {
+  final Map<String, dynamic> websocket;
+  final Map<String, dynamic> tagEngine;
+  final List<Map<String, dynamic>> mqtt;
+  final List<Map<String, dynamic>> modbus;
+  final List<Map<String, dynamic>> opcua;
+  final Map<String, dynamic> database;
+
+  const SystemStatus({
+    this.websocket = const {},
+    this.tagEngine = const {},
+    this.mqtt = const [],
+    this.modbus = const [],
+    this.opcua = const [],
+    this.database = const {},
+  });
+
+  factory SystemStatus.fromJson(Map<String, dynamic> json) {
+    return SystemStatus(
+      websocket: Map<String, dynamic>.from(json['websocket'] ?? {}),
+      tagEngine: Map<String, dynamic>.from(json['tagEngine'] ?? {}),
+      mqtt: (json['mqtt']?['connectedBrokers'] as List<dynamic>? ?? [])
+          .map((e) => e as Map<String, dynamic>)
+          .toList(),
+      modbus: (json['modbus']?['connections'] as List<dynamic>? ?? [])
+          .map((e) => e as Map<String, dynamic>)
+          .toList(),
+      opcua: (json['opcua']?['connections'] as List<dynamic>? ?? [])
+          .map((e) => e as Map<String, dynamic>)
+          .toList(),
+      database: Map<String, dynamic>.from(json['database'] ?? {}),
+    );
+  }
+
+  int get wsClients => websocket['totalClients'] ?? 0;
+  int get activePages => websocket['activePages'] ?? 0;
+  int get simGenerators => websocket['simGenerators'] ?? 0;
+  int get activeTags => tagEngine['activeTags'] ?? 0;
+  bool get tagEngineRunning => tagEngine['running'] ?? false;
+  int get totalUsers => database['users'] ?? 0;
+  int get totalPages => database['pages'] ?? 0;
+  int get unackedAlarms => database['unacknowledgedAlarms'] ?? 0;
+}
+
+class SystemStatusNotifier extends StateNotifier<SystemStatus> {
+  final ApiService _api;
+
+  SystemStatusNotifier(this._api) : super(const SystemStatus());
+
+  Future<void> loadStatus() async {
+    try {
+      final res = await _api.get('/admin/config/status/system');
+      state = SystemStatus.fromJson(res);
+    } catch (e) {
+      debugPrint('❌ Failed to load system status: $e');
+    }
+  }
+}
+
+final systemStatusProvider =
+    StateNotifierProvider<SystemStatusNotifier, SystemStatus>((ref) {
+  final api = ref.watch(apiServiceProvider);
+  return SystemStatusNotifier(api);
+});
+
+// =================== BACKUP ===================
+class BackupEntry {
+  final int id;
+  final String filename;
+  final int sizeBytes;
+  final String? createdBy;
+  final String createdAt;
+
+  const BackupEntry({
+    required this.id,
+    required this.filename,
+    required this.sizeBytes,
+    this.createdBy,
+    required this.createdAt,
+  });
+
+  factory BackupEntry.fromJson(Map<String, dynamic> json) => BackupEntry(
+        id: json['id'],
+        filename: json['filename'] ?? '',
+        sizeBytes: json['sizeBytes'] ?? 0,
+        createdBy: json['createdBy'],
+        createdAt: json['createdAt'] ?? '',
+      );
+}
+
+class BackupState {
+  final List<BackupEntry> backups;
+  final bool isLoading;
+  final bool isCreating;
+  final bool isRestoring;
+  final String? message;
+  final Map<String, dynamic>? lastBackupData;
+
+  const BackupState({
+    this.backups = const [],
+    this.isLoading = false,
+    this.isCreating = false,
+    this.isRestoring = false,
+    this.message,
+    this.lastBackupData,
+  });
+
+  BackupState copyWith({
+    List<BackupEntry>? backups,
+    bool? isLoading,
+    bool? isCreating,
+    bool? isRestoring,
+    String? message,
+    Map<String, dynamic>? lastBackupData,
+  }) {
+    return BackupState(
+      backups: backups ?? this.backups,
+      isLoading: isLoading ?? this.isLoading,
+      isCreating: isCreating ?? this.isCreating,
+      isRestoring: isRestoring ?? this.isRestoring,
+      message: message,
+      lastBackupData: lastBackupData ?? this.lastBackupData,
+    );
+  }
+}
+
+class BackupNotifier extends StateNotifier<BackupState> {
+  final ApiService _api;
+
+  BackupNotifier(this._api) : super(const BackupState());
+
+  Future<void> loadBackups() async {
+    state = state.copyWith(isLoading: true, message: null);
+    try {
+      final res = await _api.get('/admin/backup/list');
+      final list = (res['backups'] as List<dynamic>? ?? [])
+          .map((e) => BackupEntry.fromJson(e as Map<String, dynamic>))
+          .toList();
+      state = state.copyWith(backups: list, isLoading: false);
+    } catch (e) {
+      state =
+          state.copyWith(isLoading: false, message: '❌ Failed to load backups');
+    }
+  }
+
+  Future<void> createBackup() async {
+    state = state.copyWith(isCreating: true, message: null);
+    try {
+      final res = await _api.get('/admin/backup');
+      state = state.copyWith(
+        isCreating: false,
+        message:
+            '✅ Backup created: ${res['filename']} (${_formatSize(res['sizeBytes'] ?? 0)})',
+        lastBackupData: res['data'] as Map<String, dynamic>?,
+      );
+      await loadBackups();
+    } catch (e) {
+      state = state.copyWith(
+          isCreating: false, message: '❌ Failed to create backup: $e');
+    }
+  }
+
+  Future<void> restoreBackup(
+    int backupId, {
+    bool restoreConfig = true,
+    bool restorePages = true,
+    bool restoreTags = true,
+    bool restoreTemplates = true,
+  }) async {
+    state = state.copyWith(isRestoring: true, message: null);
+    try {
+      final res = await _api.post('/admin/backup/restore', {
+        'backupId': backupId,
+        'restoreConfig': restoreConfig,
+        'restorePages': restorePages,
+        'restoreTags': restoreTags,
+        'restoreTemplates': restoreTemplates,
+      });
+      state = state.copyWith(
+        isRestoring: false,
+        message:
+            '✅ Restored: ${(res['restored'] as List?)?.join(', ') ?? 'ok'}',
+      );
+    } catch (e) {
+      state =
+          state.copyWith(isRestoring: false, message: '❌ Restore failed: $e');
+    }
+  }
+
+  Future<void> deleteBackup(int backupId) async {
+    try {
+      await _api.del('/admin/backup/$backupId');
+      state = state.copyWith(message: '✅ Backup deleted');
+      await loadBackups();
+    } catch (e) {
+      state = state.copyWith(message: '❌ Delete failed: $e');
+    }
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+}
+
+final backupProvider =
+    StateNotifierProvider<BackupNotifier, BackupState>((ref) {
+  final api = ref.watch(apiServiceProvider);
+  return BackupNotifier(api);
 });

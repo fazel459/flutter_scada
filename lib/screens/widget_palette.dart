@@ -10,7 +10,7 @@ class WidgetPalette extends ConsumerWidget {
 
   static const Map<String, List<WidgetType>> categories = {
     'Indicators': [
-      WidgetType.gauge, WidgetType.level, WidgetType.temperature,
+      WidgetType.gauge, WidgetType.analogGauge, WidgetType.level, WidgetType.temperature,
       WidgetType.pressure, WidgetType.digitalDisplay, WidgetType.textDisplay,
     ],
     'Controls': [
@@ -21,8 +21,20 @@ class WidgetPalette extends ConsumerWidget {
       WidgetType.verticalTank, WidgetType.horizontalTank, WidgetType.fan, WidgetType.motor,
     ],
     'Valves': [WidgetType.gateValve, WidgetType.controlValve],
+    'Bars / Segments': [
+      WidgetType.singleSegmentBar, WidgetType.batchSegmentBar,
+      WidgetType.singleIndicatorBar, WidgetType.batchIndicatorBar,
+    ],
     'Charts': [
       WidgetType.graph, WidgetType.chart, WidgetType.verticalBar, WidgetType.horizontalBar,
+      WidgetType.pieChart,
+    ],
+    'Industrial': [
+      WidgetType.pump, WidgetType.compressor, WidgetType.flowMeter,
+      WidgetType.cylinder, WidgetType.siloHopper,
+    ],
+    'Power & Signals': [
+      WidgetType.battery, WidgetType.multiStateLed, WidgetType.imageStateLed, WidgetType.horizontalThermo,
     ],
     'Graphics': [
       WidgetType.staticLabel, WidgetType.staticImage, WidgetType.staticShape,

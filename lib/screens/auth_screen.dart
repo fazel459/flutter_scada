@@ -17,6 +17,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _displayNameController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    ref.listenManual(authProvider, (AuthState? prev, AuthState next) {
+      if (next.error != null && next.error != prev?.error) {
+        _showError(next.error!);
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _usernameController.dispose();
     _emailController.dispose();
@@ -25,7 +35,35 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     super.dispose();
   }
 
+  void _showError(String message) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.error_outline, color: Colors.white, size: 20),
+            const SizedBox(width: 12),
+            Expanded(child: Text(message, style: const TextStyle(fontSize: 14))),
+          ],
+        ),
+        backgroundColor: Colors.red.shade800,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'DISMISS',
+          textColor: Colors.white70,
+          onPressed: () => ScaffoldMessenger.of(context).hideCurrentSnackBar(),
+        ),
+      ),
+    );
+  }
+
   void _submit() async {
+    final scaffold = ScaffoldMessenger.of(context);
+    scaffold.hideCurrentSnackBar();
+
     final auth = ref.read(authProvider.notifier);
     if (_isLogin) {
       await auth.login(_usernameController.text.trim(), _passwordController.text);
@@ -131,16 +169,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ],
                   _buildTextField(_passwordController, 'Password', Icons.lock, obscure: true),
                   const SizedBox(height: 16),
-                  if (authState.error != null)
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.red.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(authState.error!,
-                          style: const TextStyle(color: Colors.redAccent)),
-                    ),
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,

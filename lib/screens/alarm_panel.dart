@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/providers.dart';
 import '../models/enums.dart';
+import '../models/alarm_model.dart';
 
 class AlarmPanel extends ConsumerWidget {
   const AlarmPanel({super.key});
@@ -41,6 +42,19 @@ class AlarmPanel extends ConsumerWidget {
                       style: const TextStyle(color: Colors.white, fontSize: 11)),
                 ),
                 const Spacer(),
+                if (alarmState.unacknowledged > 0)
+                  TextButton(
+                    onPressed: () async {
+                      await ref.read(alarmProvider.notifier).acknowledgeAllAlarms();
+                    },
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.blue.withValues(alpha: 0.2),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    ),
+                    child: Text('ACK All (${alarmState.unacknowledged})',
+                        style: const TextStyle(fontSize: 10, color: Colors.blueAccent)),
+                  ),
+                const SizedBox(width: 4),
                 TextButton(
                   onPressed: () async {
                     await ref.read(alarmProvider.notifier).loadAlarms();
@@ -122,6 +136,20 @@ class AlarmPanel extends ConsumerWidget {
                                 ),
                                 child: const Text('ACK', style: TextStyle(fontSize: 10, color: Colors.white)),
                               ),
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined, color: Colors.blueAccent, size: 16),
+                              onPressed: () => _showEditDialog(context, ref, alarm),
+                              tooltip: 'Edit alarm',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 16),
+                              onPressed: () => ref.read(alarmProvider.notifier).deleteAlarm(alarm.id ?? -1),
+                              tooltip: 'Delete alarm',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            ),
                           ],
                         ),
                       );
@@ -141,6 +169,94 @@ class AlarmPanel extends ConsumerWidget {
 
   String _timeString(DateTime dt) {
     return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
+  }
+}
+
+Future<void> _showEditDialog(BuildContext context, WidgetRef ref, AlarmLog alarm) async {
+  final thresholdController = TextEditingController(
+    text: alarm.threshold?.toStringAsFixed(1) ?? '',
+  );
+  final messageController = TextEditingController(
+    text: alarm.message ?? '',
+  );
+
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      return AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('Edit Alarm', style: TextStyle(color: Colors.white, fontSize: 14)),
+        content: SizedBox(
+          width: 300,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: thresholdController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Threshold',
+                  labelStyle: TextStyle(color: Colors.white54, fontSize: 12),
+                  hintText: 'e.g. 150.0',
+                  hintStyle: TextStyle(color: Colors.white24, fontSize: 12),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFF334155)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFF3B82F6)),
+                  ),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: messageController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Message',
+                  labelStyle: TextStyle(color: Colors.white54, fontSize: 12),
+                  hintText: 'Alarm description',
+                  hintStyle: TextStyle(color: Colors.white24, fontSize: 12),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFF334155)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFF3B82F6)),
+                  ),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white54, fontSize: 12)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(
+              backgroundColor: Colors.blue.withValues(alpha: 0.2),
+            ),
+            child: const Text('Save', style: TextStyle(color: Colors.blueAccent, fontSize: 12)),
+          ),
+        ],
+      );
+    },
+  );
+
+  if (saved == true) {
+    final thresholdText = thresholdController.text.trim();
+    final threshold = thresholdText.isNotEmpty ? double.tryParse(thresholdText) : null;
+    final message = messageController.text.trim();
+    await ref.read(alarmProvider.notifier).updateAlarm(
+      alarm.id ?? -1,
+      threshold: threshold,
+      message: message.isNotEmpty ? message : null,
+    );
   }
 }
 

@@ -44,7 +44,7 @@ class AlarmLog {
         'createdAt': createdAt.toIso8601String(),
       };
 
-  AlarmLog copyWith({bool? acknowledged, String? acknowledgedBy}) {
+  AlarmLog copyWith({bool? acknowledged, String? acknowledgedBy, double? threshold, String? message}) {
     return AlarmLog(
       id: id,
       pageId: pageId,
@@ -52,8 +52,8 @@ class AlarmLog {
       widgetLabel: widgetLabel,
       alarmType: alarmType,
       value: value,
-      threshold: threshold,
-      message: message,
+      threshold: threshold ?? this.threshold,
+      message: message ?? this.message,
       acknowledged: acknowledged ?? this.acknowledged,
       acknowledgedBy: acknowledgedBy ?? this.acknowledgedBy,
       acknowledgedAt: acknowledgedAt,

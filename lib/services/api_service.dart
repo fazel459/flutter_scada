@@ -96,6 +96,22 @@ class ApiService {
     await _dio.post('/alarms/acknowledge', data: {'alarmId': alarmId});
   }
 
+  Future<int> acknowledgeAllAlarms() async {
+    final res = await _dio.post('/alarms/acknowledge-all');
+    return res.data['updatedCount'] ?? 0;
+  }
+
+  Future<void> deleteAlarm(int alarmId) async {
+    await _dio.delete('/alarms/$alarmId');
+  }
+
+  Future<void> updateAlarm(int alarmId, {double? threshold, String? message}) async {
+    await _dio.put('/alarms/$alarmId', data: {
+      if (threshold != null) 'threshold': threshold,
+      if (message != null) 'message': message,
+    });
+  }
+
   // =================== DATA SOURCES ===================
   Future<List<Map<String, dynamic>>> getDataSources() async {
     final res = await _dio.get('/datasources');
@@ -127,6 +143,44 @@ class ApiService {
   Future<Map<String, dynamic>> getSimulatedData(List<String> ids) async {
     final res = await _dio.get('/data/simulate', queryParameters: {'ids': ids.join(',')});
     return res.data;
+  }
+
+  // =================== DATA HISTORY ===================
+  /// دریافت تاریخچه داده برای Trend Chart
+  Future<Map<String, dynamic>> fetchDataHistory({
+    required String widgetId,
+    String? tagName,
+    DateTime? from,
+    DateTime? to,
+    int limit = 200,
+    String? aggregate,
+  }) async {
+    final params = <String, dynamic>{
+      'limit': limit.toString(),
+    };
+    if (tagName != null) params['tagName'] = tagName;
+    if (from != null) params['from'] = from.toIso8601String();
+    if (to != null) params['to'] = to.toIso8601String();
+    if (aggregate != null) params['aggregate'] = aggregate;
+
+    return await get('/data/history/$widgetId', params: params);
+  }
+
+  // =================== IMAGE UPLOAD ===================
+  /// Upload an image to the server. Returns the image URL.
+  Future<String> uploadImage({
+    required String filename,
+    required String base64Data,
+    String? widgetId,
+    String? stateKey,
+  }) async {
+    final res = await _dio.post('/images/upload', data: {
+      'filename': filename,
+      'data': base64Data,
+      'widgetId': widgetId,
+      'stateKey': stateKey,
+    });
+    return res.data['imageUrl'] as String;
   }
 
   // =================== GENERIC METHODS ===================

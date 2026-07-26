@@ -25,7 +25,8 @@ dependencies:
   share_plus: ^7.2.2
   fl_chart: ^1.2.0
   window_manager: ^0.5.2
-
+  web_socket_channel: ^2.4.0
+  file_picker: ^8.0.0
 
 
 dev_dependencies:
@@ -48,4 +49,4 @@ flutter:
         - asset: assests/fonts/Vazirmatn-Medium.ttf
           weight: 500
         - asset: assests/fonts/Vazirmatn-Bold.ttf
-        - weight: 700
+          weight: 700

@@ -1,17 +1,25 @@
 // ignore_for_file: unused_element, deprecated_member_use, unused_field, unused_local_variable
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_scada/models/alarm_model.dart';
 import 'package:flutter_scada/models/page_model.dart';
 import 'package:flutter_scada/models/user_model.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:uuid/uuid.dart';
 import '../providers/providers.dart';
 import '../models/widget_model.dart';
 import '../models/enums.dart';
-import '../services/data_service.dart';
+import '../services/websocket_service.dart';
 import '../services/formula_engine.dart';
 import '../widgets/widget_view.dart';
 import '../screens/widget_palette.dart';
@@ -19,6 +27,8 @@ import '../screens/property_panel.dart';
 import '../screens/alarm_panel.dart';
 import '../screens/report_screen.dart';
 import '../utils/constants.dart';
+import '../utils/file_saver_stub.dart'
+    if (dart.library.io) '../utils/file_saver_io.dart';
 
 class ScadaWorkspace extends ConsumerStatefulWidget {
   const ScadaWorkspace({super.key});
@@ -29,19 +39,56 @@ class ScadaWorkspace extends ConsumerStatefulWidget {
 
 class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
   final GlobalKey _canvasKey = GlobalKey();
-  late DataSimulationService _dataService;
+  WebSocketService? _webSocketService;
   Timer? _connectionTimer;
-  bool _simulationRunning = false;
+  // @codebuff-ignore prefer_final_fields
   String? _simulationPageId;
 
   DragData? _dragData;
   ResizeData? _resizeData;
 
-  // ✅ State درگ فوری
+  // 🎯 Zoom State
+  double _canvasScale = 1.0;
+  final TransformationController _transformController = TransformationController();
+
+  // 🎯 Connection Status (Heartbeat)
+  bool _wsConnected = false;
+  bool _wsConnecting = false;
+  String? _wsError;
+
+  // 🎯 Alarm Notification
+  List<AlarmLog> _previousAlarms = [];
+  bool _showAlarmBanner = false;
+  String _lastAlarmMessage = '';
+  String _lastAlarmType = '';
+  Timer? _alarmBannerTimer;
+
+  // 🎯 Layer Panel
+  bool _showLayerPanel = false;
+
+  // 🎯 Space+Drag Pan in Design Mode
+  final FocusNode _panFocusNode = FocusNode();
+  bool _spaceHeld = false;
+  bool _previousDesignMode = false;
+
+  // 🎯 Zoom to Cursor
+  Offset? _lastCanvasMousePos;
+
+  // 🎯 Export
+  final GlobalKey _repaintBoundaryKey = GlobalKey();
+  final GlobalKey _fullCanvasRepaintKey = GlobalKey();
+  bool _isExporting = false;
+  Map<String, dynamic>? _copiedWidgetJson;
+  // 🎯 Context menu position
+  Offset? _contextMenuPosition;
+  String? _contextMenuWidgetId;
+
+  // ✅ State درگ فوری (تکی و گروهی)
   String? _draggingWidgetId;
   Offset? _pointerStartGlobal;
   double _widgetStartX = 0;
   double _widgetStartY = 0;
+  Map<String, ({double x, double y})> _multiDragStarts = {};
 
   // ✅ فلگ برای جلوگیری از درگ هنگام resize
   bool _isResizing = false;
@@ -49,26 +96,26 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
   // ✅ موقعیت شروع pointer هنگام resize
   Offset? _resizePointerStart;
 
+  // 🕐 تایمر محلی برای آپدیت ساعت تولبار (جایگزین StreamProvider)
+  Timer? _clockTimer;
+
   @override
   void initState() {
     super.initState();
-    _dataService = DataSimulationService(
-      (updated) {
-        if (!ref.read(designModeProvider)) {
-          _handleLiveUpdate(updated);
-        }
-      },
-      (w, type, value) {
-        final alarm = _createAlarm(w, type, value);
-        ref.read(alarmProvider.notifier).addLocalAlarm(alarm);
-      },
-    );
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
-    _dataService.dispose();
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    _disconnectWebSocket();
     _connectionTimer?.cancel();
+    _alarmBannerTimer?.cancel();
+    _transformController.dispose();
+    _panFocusNode.dispose();
     super.dispose();
   }
 
@@ -88,33 +135,49 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
     );
   }
 
+  void _loadHistoryForTrendWidget(ScadaWidget w) {
+    final tagName = (w.boundTagId != null && w.boundTagId!.isNotEmpty)
+        ? w.boundTagId!
+        : w.label;
+    ref.read(dataHistoryProvider.notifier).fetchHistory(
+      widgetId: w.id,
+      tagName: tagName,
+      limit: w.trendPoints,
+    );
+  }
+
   void _handleLiveUpdate(ScadaWidget updated) {
-    // 1) update widget runtime only for changed widget
-    ref.read(widgetRuntimeMapProvider.notifier).updateLive(updated);
+    try {
+      // 1) update widget runtime only for changed widget
+      ref.read(widgetRuntimeMapProvider.notifier).updateLive(updated);
 
-    // 2) update tag value map (by boundTagId or label fallback)
-    final tagName =
-        (updated.boundTagId != null && updated.boundTagId!.isNotEmpty)
-            ? updated.boundTagId!
-            : updated.label;
-    ref
-        .read(liveTagValuesProvider.notifier)
-        .setTagValue(tagName, updated.scaledValue);
-
-    // 3) update per-widget history only for affected history widgets
-    if (updated.type == WidgetType.graph || updated.type == WidgetType.chart) {
-      final pct = ((updated.scaledValue - updated.minValue) /
-              (updated.maxValue - updated.minValue == 0
-                  ? 1
-                  : (updated.maxValue - updated.minValue)))
-          .clamp(0.0, 1.0);
+      // 2) update tag value map (by boundTagId or label fallback)
+      final tagName =
+          (updated.boundTagId != null && updated.boundTagId!.isNotEmpty)
+              ? updated.boundTagId!
+              : updated.label;
       ref
-          .read(widgetHistoryMapProvider.notifier)
-          .append(updated.id, pct, maxPoints: 20);
-    }
+          .read(liveTagValuesProvider.notifier)
+          .setTagValue(tagName, updated.scaledValue);
 
-    // 4) update dependent widgets only (calculated / trend / spc / data table / animated path)
-    _updateDependentWidgets(updated, tagName);
+      // 3) update per-widget history only for affected history widgets
+      if (updated.type == WidgetType.graph || updated.type == WidgetType.chart) {
+        final pct = ((updated.scaledValue - updated.minValue) /
+                (updated.maxValue - updated.minValue == 0
+                    ? 1
+                    : (updated.maxValue - updated.minValue)))
+            .clamp(0.0, 1.0);
+        ref
+            .read(widgetHistoryMapProvider.notifier)
+            .append(updated.id, pct, maxPoints: 20);
+      }
+
+      // 4) update dependent widgets only (calculated / trend / spc / data table / animated path)
+      _updateDependentWidgets(updated, tagName);
+    } catch (e) {
+      debugPrint('⚠️ _handleLiveUpdate: $e');
+      // Ignore lifecycle errors (defunct element, disposed listener, etc.)
+    }
   }
 
   void _recomputeAllDerivedWidgets() {
@@ -186,6 +249,33 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                 boolValue: val > 0,
                 lastDataTime: DateTime.now(),
                 connectionStatus: ConnectionStatus.connected));
+      }
+
+      // Batch bars: resolve barItem values from matching tagIds
+      if ((w.type == WidgetType.batchSegmentBar ||
+           w.type == WidgetType.batchIndicatorBar) &&
+          w.barItems.isNotEmpty) {
+        bool changed = false;
+        final updatedItems = w.barItems.map((item) {
+          final tid = item['tagId'];
+          if (tid != null && tagValues.containsKey(tid.toString())) {
+            changed = true;
+            return {
+              ...item,
+              'value': tagValues[tid.toString()]!,
+            };
+          }
+          return item;
+        }).toList();
+        if (changed) {
+          final prevRuntime = runtimeMap[w.id] ?? w;
+          ref
+              .read(widgetRuntimeMapProvider.notifier)
+              .updateLive(prevRuntime.copyWith(
+                barItems: updatedItems,
+                lastDataTime: DateTime.now(),
+              ));
+        }
       }
     }
   }
@@ -292,26 +382,259 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
               lastDataTime: DateTime.now(),
             ));
       }
+
+      // Batch segment/indicator bar widgets: update barItem values by matching tagId
+      if ((w.type == WidgetType.batchSegmentBar ||
+           w.type == WidgetType.batchIndicatorBar) &&
+          w.barItems.isNotEmpty) {
+        bool changed = false;
+        final updatedItems = w.barItems.map((item) {
+          if (item['tagId'] == sourceTagName) {
+            changed = true;
+            return {
+              ...item,
+              'value': source.scaledValue,
+              'unit': source.unit.isNotEmpty ? source.unit : item['unit'],
+            };
+          }
+          return item;
+        }).toList();
+        if (changed) {
+          final prevRuntime = runtimeMap[w.id] ?? w;
+          ref
+              .read(widgetRuntimeMapProvider.notifier)
+              .updateLive(prevRuntime.copyWith(
+                barItems: updatedItems,
+                connectionStatus: ConnectionStatus.connected,
+                lastDataTime: DateTime.now(),
+              ));
+        }
+      }
+
+      // MultiStateLed / ImageStateLed: if a state's tagId matches the source, switch to that state
+      // یا اگر تگ غیرفعال شد، به حالت پیش‌فرض برگرد
+      if ((w.type == WidgetType.multiStateLed || w.type == WidgetType.imageStateLed) && w.states.isNotEmpty) {
+        final hasActive = source.boolValue || source.scaledValue != 0;
+        String? matchedStateKey;
+        bool foundMatchingTag = false;
+
+        for (final entry in w.states.entries) {
+          if (entry.value.tagId != null &&
+              entry.value.tagId == sourceTagName) {
+            foundMatchingTag = true;
+            if (hasActive) {
+              matchedStateKey = entry.key;
+            }
+            break;
+          }
+        }
+
+        // اگر تگ غیرفعال شده (از active به inactive رفته) به اولین state بدون tagId برگرد
+        if (foundMatchingTag && !hasActive) {
+          // پیدا کردن اولین state بدون tagId (حالت پیش‌فرض)
+          final defaultState = w.states.entries.cast<MapEntry<String, StateConfig>?>().firstWhere(
+            (e) => e!.value.tagId == null || e.value.tagId!.isEmpty,
+            orElse: () => null,
+          );
+          if (defaultState != null) {
+            matchedStateKey = defaultState.key;
+          } else {
+            // اگر همه stateها tagId دارند، به اولین state برگرد
+            matchedStateKey = w.states.keys.first;
+          }
+        }
+
+        if (matchedStateKey != null) {
+          final prevRuntime = runtimeMap[w.id] ?? w;
+          ref
+              .read(widgetRuntimeMapProvider.notifier)
+              .updateLive(prevRuntime.copyWith(
+                currentState: matchedStateKey,
+                connectionStatus: ConnectionStatus.connected,
+                lastDataTime: DateTime.now(),
+              ));
+        }
+      }
     }
   }
 
-  void _startDataSimulation() {
+  /// Load data history for all trend/SPC chart widgets on this page
+  void _loadPageDataHistory(ScadaPage page) {
+    for (final w in page.widgets) {
+      if (w.type == WidgetType.trendChart || w.type == WidgetType.spcChart) {
+        _loadHistoryForTrendWidget(w);
+      }
+    }
+  }
+
+  /// Connect to backend WebSocket and subscribe to current page
+  void _connectWebSocket() {
     final page = ref.read(currentPageProvider);
-    if (page != null && !ref.read(designModeProvider)) {
-      if (_simulationRunning && _simulationPageId == page.id) return;
-      _dataService.start(page.widgets);
-      _simulationRunning = true;
+    if (page == null || ref.read(designModeProvider)) return;
+    
+    if (_wsConnected && _simulationPageId == page.id) return;
+    
+    // Create WebSocket service if needed
+    _webSocketService ??= WebSocketService(
+        onDataBatch: _handleDataBatch,
+        onError: (message) {
+          debugPrint('⚠️ WebSocket error: $message');
+          if (mounted) {
+            setState(() {
+              _wsError = message;
+              _wsConnecting = false;
+              _wsConnected = false;
+            });
+          }
+        },
+        onConnected: () {
+          debugPrint('✅ WebSocket connected, subscribing to page: ${page.id}');
+          if (mounted) {
+            setState(() {
+              _wsConnected = true;
+              _wsConnecting = false;
+              _wsError = null;
+            });
+          }
+          _webSocketService?.subscribePage(page.id);
+        },
+        onDisconnected: () {
+          debugPrint('📡 WebSocket disconnected');
+          if (mounted) {
+            setState(() {
+              _wsConnected = false;
+              _wsConnecting = false;
+            });
+          }
+        },
+      );
+
+    // If WebSocket already connected but page changed, re-subscribe
+    if (_webSocketService!.isConnected && _simulationPageId != page.id) {
+      _webSocketService!.subscribePage(page.id);
       _simulationPageId = page.id;
       _recomputeAllDerivedWidgets();
+      return;
+    }
+
+    // Connect to backend WebSocket
+    setState(() {
+      _wsConnecting = true;
+    });
+    final token = ref.read(authProvider).token;
+    _webSocketService!.connect(token: token);
+    
+    _wsConnected = true;
+    _simulationPageId = page.id;
+    _recomputeAllDerivedWidgets();
+    _loadPageDataHistory(page);
+  }
+
+  /// Disconnect WebSocket
+  void _disconnectWebSocket() {
+    if (_wsConnected) {
+      _webSocketService?.unsubscribe();
+      _webSocketService?.disconnect();
+      _webSocketService = null;
+      _wsConnected = false;
+      _simulationPageId = null;
+      _lastAlarmStates.clear();
+      setState(() {
+        _wsConnected = false;
+        _wsConnecting = false;
+      });
     }
   }
 
-  void _stopDataSimulation() {
-    if (_simulationRunning) {
-      _dataService.stop();
-      _simulationRunning = false;
-      _simulationPageId = null;
+  /// Handle incoming data batch from backend WebSocket
+  void _handleDataBatch(List<Map<String, dynamic>> updates) {
+    if (!mounted || ref.read(designModeProvider)) return;
+    
+    final page = ref.read(currentPageProvider);
+    if (page == null) return;
+    
+    final runtimeMap = ref.read(widgetRuntimeMapProvider);
+    
+    for (final update in updates) {
+      final widgetId = update['widgetId'] as String?;
+      if (widgetId == null) continue;
+      
+      // Find existing widget
+      final existing = runtimeMap[widgetId];
+      if (existing == null) continue;
+      
+      // Extract values from update
+      final value = (update['value'] as num?)?.toDouble() ?? existing.value;
+      final boolValue = update['boolValue'] as bool? ?? existing.boolValue;
+      final currentState = update['currentState'] as String?;
+      final quality = update['quality'] as String?;
+      
+      final connectionStatus = (quality == 'good' || quality == null)
+          ? ConnectionStatus.connected
+          : ConnectionStatus.disconnected;
+      
+      // Create updated widget copy
+      final updated = existing.copyWith(
+        value: value,
+        boolValue: boolValue,
+        currentState: currentState,
+        connectionStatus: connectionStatus,
+        lastDataTime: DateTime.now(),
+      );
+      
+      // Check alarms before updating
+      _checkWidgetAlarm(updated);
+      
+      // Process the update (same logic as before)
+      _handleLiveUpdate(updated);
     }
+
+    // Check for new alarms and show notification
+    _checkNewAlarms();
+  }
+
+  /// Track last known alarm state per widget to prevent duplicate alarms
+  final Map<String, AlarmType> _lastAlarmStates = {};
+
+  /// Check if a widget is in alarm state and fire alarm only on state transitions
+  void _checkWidgetAlarm(ScadaWidget w) {
+    if (!w.alarm.enabled) return;
+
+    final newState = w.isInAlarm ? w.alarmState : AlarmType.none;
+    final prevState = _lastAlarmStates[w.id] ?? AlarmType.none;
+
+    // Only fire alarm on state transition (entering alarm or changing alarm level)
+    if (newState != prevState && newState != AlarmType.none) {
+      final v = w.scaledValue;
+      final alarm = _createAlarm(w, newState.name, v);
+      ref.read(alarmProvider.notifier).addLocalAlarm(alarm);
+      
+      // Update previous alarms immediately to prevent duplicate detection
+      _previousAlarms = ref.read(alarmProvider).alarms;
+    }
+
+    _lastAlarmStates[w.id] = newState;
+  }
+
+  void _checkNewAlarms() {
+    final currentAlarms = ref.read(alarmProvider).alarms;
+    if (currentAlarms.length > _previousAlarms.length) {
+      final newAlarm = currentAlarms.first;
+      if (mounted) {
+        setState(() {
+          _lastAlarmMessage = '${newAlarm.widgetLabel ?? newAlarm.widgetId}: ${newAlarm.alarmType.toUpperCase()}';
+          _lastAlarmType = newAlarm.alarmType;
+          _showAlarmBanner = true;
+        });
+        _alarmBannerTimer?.cancel();
+        _alarmBannerTimer = Timer(const Duration(seconds: 4), () {
+          if (mounted) {
+            setState(() => _showAlarmBanner = false);
+          }
+        });
+      }
+    }
+    _previousAlarms = currentAlarms;
   }
 
   @override
@@ -322,20 +645,27 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (designMode && !_previousDesignMode) {
+        _panFocusNode.requestFocus();
+      }
+      _previousDesignMode = designMode;
       if (page != null && !designMode) {
-        _startDataSimulation();
+        _connectWebSocket();
       } else {
-        _stopDataSimulation();
+        _disconnectWebSocket();
       }
     });
     final panels = ref.watch(panelsVisibleProvider);
     final alarmState = ref.watch(alarmProvider);
-    final serverTime = ref.watch(serverTimeProvider).value ?? DateTime.now();
+    // Time display — no StreamProvider needed (was causing lifecycle errors)
+    final serverTime = DateTime.now();
 
     if (page == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    final appThemeId = ref.watch(currentThemeProvider);
+    final appTheme = Constants.getTheme(appThemeId);
     final theme = Constants.getTheme(page.theme);
 
     final screenWidth = MediaQuery.of(context).size.width;
@@ -343,7 +673,7 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
 
     return Scaffold(
       body: Container(
-        color: colorFromHex(theme['bg']!),
+        color: colorFromHex(appTheme['bg']!),
         child: Column(
           children: [
             // ============ TOOLBAR ============
@@ -371,7 +701,7 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                           : null,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
+                          color: colorFromHex(appTheme['panel']!),
                           borderRadius: isMobile
                               ? const BorderRadius.only(
                                   bottomRight: Radius.circular(12))
@@ -394,7 +724,12 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                       right: 0,
                       top: 0,
                       bottom: isMobile ? null : 0,
-                      child: const PropertyPanel(),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: colorFromHex(appTheme['panel']!),
+                        ),
+                        child: const PropertyPanel(),
+                      ),
                     ),
                 ],
               ),
@@ -421,11 +756,16 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
       int unacknowledged,
       DateTime serverTime,
       bool isMobile) {
+    final appThemeId = ref.watch(currentThemeProvider);
+    final appThemeColors = Constants.getTheme(appThemeId);
+    final panelBg = colorFromHex(appThemeColors['panel']!);
+    final borderColor = Color.lerp(panelBg, Colors.white, 0.15) ?? const Color(0xFF334155);
+
     return Container(
       padding: EdgeInsets.symmetric(horizontal: isMobile ? 4 : 12, vertical: 4),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F172A),
-        border: Border(bottom: BorderSide(color: Color(0xFF334155))),
+      decoration: BoxDecoration(
+        color: colorFromHex(appThemeColors['bg']!),
+        border: Border(bottom: BorderSide(color: borderColor)),
       ),
       child: Row(
         children: [
@@ -484,20 +824,132 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                     ),
             ),
 
+          // 🎯 Zoom Controls
+          if (designMode || !isMobile) ...[
+            const SizedBox(width: 4),
+            _toolbarIcon(Icons.zoom_in, 'Zoom In', _zoomIn, isMobile: isMobile),
+            _toolbarIcon(Icons.zoom_out, 'Zoom Out', _zoomOut, isMobile: isMobile),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: Text(
+                '${(_canvasScale * 100).round()}%',
+                style: const TextStyle(color: Colors.white70, fontSize: 10, fontFamily: 'monospace'),
+              ),
+            ),
+            _toolbarIcon(Icons.fit_screen, 'Fit to Screen', _zoomToFit, isMobile: isMobile),
+          ],
+
           const Spacer(),
 
-          // Status (فقط در دسکتاپ)
+          // ❤️ Heartbeat / Connection Status
           if (!isMobile)
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                    width: 6,
-                    height: 6,
+                Tooltip(
+                  message: _wsConnecting
+                      ? 'Connecting...'
+                      : (_wsConnected
+                          ? 'WebSocket Connected'
+                          : (_wsError ?? 'Disconnected')),
+                  child: Container(
+                    width: 8,
+                    height: 8,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: !designMode ? Colors.green : Colors.amber,
+                      color: _wsConnecting
+                          ? Colors.amber
+                          : (_wsConnected
+                              ? Colors.green
+                              : Colors.red),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (_wsConnecting
+                                  ? Colors.amber
+                                  : (_wsConnected ? Colors.green : Colors.red))
+                              .withValues(alpha: 0.5),
+                          blurRadius: 4,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _wsConnecting
+                      ? 'CONNECTING'
+                      : (_wsConnected
+                          ? 'CONNECTED'
+                          : 'DISCONNECTED'),
+                  style: TextStyle(
+                    color: _wsConnecting
+                        ? Colors.amber
+                        : (_wsConnected ? Colors.green : Colors.red.shade300),
+                    fontSize: 9,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.3),
                     )),
+                const SizedBox(width: 8),
+                // Simulation toggle
+                Tooltip(
+                  message: 'Toggle Data Simulation',
+                  child: GestureDetector(
+                    onTap: () {
+                      final config = ref.read(serverConfigProvider);
+                      try {
+                        ref.read(serverConfigProvider.notifier).toggleSimulation(!config.simulationEnabled);
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Simulation toggle error: $e'), backgroundColor: Colors.red));
+                        }
+                      }
+                    },
+                    child: Consumer(builder: (ctx, ref, _) {
+                      final simOn = ref.watch(serverConfigProvider).simulationEnabled;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: simOn ? Colors.green.withValues(alpha: 0.2) : Colors.grey.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: simOn ? Colors.green : Colors.grey, width: 1),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.memory, size: 10,
+                              color: simOn ? Colors.green : Colors.grey),
+                            const SizedBox(width: 3),
+                            Text(
+                              simOn ? 'SIM' : 'OFF',
+                              style: TextStyle(
+                                fontSize: 8, fontFamily: 'monospace',
+                                fontWeight: FontWeight.bold,
+                                color: simOn ? Colors.green : Colors.grey,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                ),
                 const SizedBox(width: 4),
                 Text(_timeString(serverTime),
                     style: TextStyle(
@@ -514,6 +966,36 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                 MaterialPageRoute(
                     builder: (_) => ReportScreen(pageId: page.id)));
           }, isMobile: isMobile),
+
+          // 🖼 Export buttons
+          if (_isExporting)
+            const Padding(
+              padding: EdgeInsets.only(left: 4),
+              child: SizedBox(
+                width: 16, height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.cyan),
+              ),
+            )
+          else ...[
+            _toolbarIcon(Icons.image, 'Export Viewports', _exportPng,
+                color: Colors.cyan, isMobile: isMobile),
+            _toolbarIcon(Icons.photo_size_select_large, 'Export Full Canvas', _exportFullCanvasPng,
+                color: Colors.teal, isMobile: isMobile),
+            _toolbarIcon(Icons.picture_as_pdf, 'Export as PDF', _exportPdf,
+                color: Colors.red.shade300, isMobile: isMobile),
+            _toolbarIcon(Icons.file_download, 'Export as JSON', _exportJson,
+                color: Colors.amber, isMobile: isMobile),
+          ],
+
+          // 🎯 Layer Panel Toggle (Design Mode)
+          if (designMode)
+            _toolbarIcon(
+              Icons.layers,
+              'Layers (Z-Order)',
+              () => setState(() => _showLayerPanel = !_showLayerPanel),
+              color: _showLayerPanel ? Colors.cyan : null,
+              isMobile: isMobile,
+            ),
 
           // Undo/Redo
           if (designMode) ...[
@@ -569,7 +1051,37 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
               isMobile: isMobile,
             ),
 
+          // 🎯 Align/Distribute tools (only in Design Mode with multi-select active)
+          if (designMode && ref.watch(multiSelectModeProvider) && ref.watch(multiSelectedIdsProvider).length > 1) ...[
+            const SizedBox(width: 4),
+            Container(width: 1, height: 20, color: const Color(0xFF334155)),
+            const SizedBox(width: 4),
+            _toolbarIcon(Icons.align_horizontal_left, 'Align Left',
+                () => _alignWidgets(ref, 'horizontal', 'start'), isMobile: isMobile),
+            _toolbarIcon(Icons.align_horizontal_center, 'Align Center',
+                () => _alignWidgets(ref, 'horizontal', 'center'), isMobile: isMobile),
+            _toolbarIcon(Icons.align_horizontal_right, 'Align Right',
+                () => _alignWidgets(ref, 'horizontal', 'end'), isMobile: isMobile),
+            _toolbarIcon(Icons.align_vertical_top, 'Align Top',
+                () => _alignWidgets(ref, 'vertical', 'start'), isMobile: isMobile),
+            _toolbarIcon(Icons.align_vertical_center, 'Align Middle',
+                () => _alignWidgets(ref, 'vertical', 'center'), isMobile: isMobile),
+            _toolbarIcon(Icons.align_vertical_bottom, 'Align Bottom',
+                () => _alignWidgets(ref, 'vertical', 'end'), isMobile: isMobile),
+            const SizedBox(width: 2),
+            Container(width: 1, height: 20, color: const Color(0xFF334155)),
+            _toolbarIcon(Icons.space_bar, 'Distribute Horizontally',
+                () => _distributeWidgets(ref, 'horizontal'), isMobile: isMobile),
+            _toolbarIcon(Icons.vertical_distribute, 'Distribute Vertically',
+                () => _distributeWidgets(ref, 'vertical'), isMobile: isMobile),
+            const SizedBox(width: 4),
+          ],
+
           // Save
+          if (designMode)
+            _toolbarIcon(Icons.settings, 'Page Settings (BG, Size)',
+                () => _showPageSettings(context, ref),
+                color: Colors.purple, isMobile: isMobile),
           if (designMode)
             _toolbarIcon(Icons.save, 'Save', () => _savePage(ref),
                 color: Colors.green, isMobile: isMobile),
@@ -745,85 +1257,194 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
       color: colorFromHex(page.backgroundColor),
       child: Stack(
         children: [
-          // Background image if set
-          if (page.backgroundImage != null)
-            Positioned.fill(
-              child: Image.network(page.backgroundImage!, fit: BoxFit.cover),
-            ),
-          // Grid overlay
-          if (designMode && gridEnabled)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _GridPainter(gridSize),
-                ),
-              ),
-            ),
-          // Drag area + Tap-to-place area
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SingleChildScrollView(
-              child: GestureDetector(
-                onTapUp: (details) {
-                  if (!designMode) return;
-
-                  // اگر ویجتی از palette انتخاب شده، اینجا قرار بده
-                  if (selectedPaletteType != null) {
-                    final renderBox = _canvasKey.currentContext
-                        ?.findRenderObject() as RenderBox?;
-                    if (renderBox != null) {
-                      final local =
-                          renderBox.globalToLocal(details.globalPosition);
-                      _addWidget(ref, selectedPaletteType, local.dx, local.dy);
-                      // انتخاب palette حفظ می‌شود تا بتوان چند ویجت یکسان گذاشت
-                    }
-                    return;
-                  }
-
-                  // در غیر این صورت deselect ویجت فعلی
-                  ref.read(selectedWidgetIdProvider.notifier).state = null;
-                },
-                child: DragTarget<WidgetType>(
-                  onAcceptWithDetails: (details) {
-                    final type = details.data;
-                    final renderBox = _canvasKey.currentContext
-                        ?.findRenderObject() as RenderBox?;
-                    if (renderBox != null) {
-                      final local = renderBox.globalToLocal(details.offset);
-                      _addWidget(ref, type, local.dx, local.dy);
-                    }
-                  },
-                  builder: (context, candidateData, rejectedData) {
-                    return Container(
-                      key: _canvasKey,
-                      width: math.max(
-                          page.width, MediaQuery.of(context).size.width),
-                      height: math.max(
-                          page.height, MediaQuery.of(context).size.height),
-                      decoration: BoxDecoration(
-                        border: designMode
-                            ? Border.all(
-                                color: selectedPaletteType != null
-                                    ? Colors.blue.withValues(alpha: 0.4)
-                                    : Colors.blue.withValues(alpha: 0.2),
-                                width: selectedPaletteType != null ? 2 : 1,
-                              )
-                            : null,
+          // 🖼 RepaintBoundary for screenshot export (background + grid + widgets)
+          RepaintBoundary(
+            key: _repaintBoundaryKey,
+            child: Stack(
+              children: [
+                // Background image if set
+                if (page.backgroundImage != null)
+                  Positioned.fill(
+                    child: Image.network(page.backgroundImage!, fit: BoxFit.cover),
+                  ),
+                // Grid overlay
+                if (designMode && gridEnabled)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _GridPainter(gridSize),
                       ),
-                      child: Stack(
-                        children: (List.from(page.widgets)
+                    ),
+                  ),
+                // Canvas content with Zoom/Pan
+                MouseRegion(
+                  onHover: (event) {
+                    _lastCanvasMousePos = event.position;
+                  },
+                  child: RawKeyboardListener(
+            focusNode: _panFocusNode,
+            autofocus: true,
+            onKey: (event) {
+              if (!designMode) return;
+              final isDown = event is RawKeyDownEvent;
+              final isMod = event.isControlPressed || event.isMetaPressed;
+
+              // Space → Pan mode
+              if (event.logicalKey == LogicalKeyboardKey.space) {
+                if (isDown && !_spaceHeld) {
+                  setState(() => _spaceHeld = true);
+                } else if (event is RawKeyUpEvent && _spaceHeld) {
+                  setState(() => _spaceHeld = false);
+                }
+                return;
+              }
+
+              if (!isDown) return;
+
+              if (isMod && event.logicalKey == LogicalKeyboardKey.keyD) {
+                _duplicateWidget(ref);
+              } else if (isMod && event.logicalKey == LogicalKeyboardKey.keyC) {
+                // Save to clipboard without duplicating
+                final selId = ref.read(selectedWidgetIdProvider);
+                final selPage = ref.read(currentPageProvider);
+                if (selId != null && selPage != null) {
+                  final ci = selPage.widgets.indexWhere((w) => w.id == selId);
+                  if (ci != -1) {
+                    _copiedWidgetJson = selPage.widgets[ci].toJson();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Copied'), duration: Duration(seconds: 1)),
+                      );
+                    }
+                  }
+                }
+              } else if (isMod && event.logicalKey == LogicalKeyboardKey.keyV) {
+                _pasteWidget(ref);
+              } else if (isMod && event.logicalKey == LogicalKeyboardKey.keyA) {
+                _selectAllWidgets(ref);
+              } else if (event.logicalKey == LogicalKeyboardKey.delete ||
+                         event.logicalKey == LogicalKeyboardKey.backspace) {
+                _deleteWidget(ref);
+              } else if (isMod && event.logicalKey == LogicalKeyboardKey.keyS) {
+                _savePage(ref);
+              }
+            },
+            child: MouseRegion(
+              cursor: (designMode && _spaceHeld)
+                  ? SystemMouseCursors.move
+                  : SystemMouseCursors.basic,
+              child: InteractiveViewer(
+                transformationController: _transformController,
+                minScale: 0.1,
+                maxScale: 5.0,
+                constrained: false,
+                panEnabled: !designMode || _spaceHeld,
+                scaleEnabled: true,
+                boundaryMargin: const EdgeInsets.all(double.infinity),
+                onInteractionUpdate: (details) {
+                  setState(() {
+                    _canvasScale = _transformController.value.getMaxScaleOnAxis();
+                  });
+                },
+                child: GestureDetector(
+              onTapUp: (details) {
+                if (!designMode) return;
+
+                // اگر ویجتی از palette انتخاب شده، اینجا قرار بده
+                if (selectedPaletteType != null) {
+                  final renderBox = _canvasKey.currentContext
+                      ?.findRenderObject() as RenderBox?;
+                  if (renderBox != null) {
+                    final local =
+                        renderBox.globalToLocal(details.globalPosition);
+                    _addWidget(ref, selectedPaletteType, local.dx, local.dy);
+                  }
+                  return;
+                }
+
+                // Deselect only if tapping on empty canvas (not on any widget)
+                final renderBox = _canvasKey.currentContext
+                    ?.findRenderObject() as RenderBox?;
+                if (renderBox != null) {
+                  final local = renderBox.globalToLocal(details.globalPosition);
+                  bool onWidget = false;
+                  for (final w in page.widgets) {
+                    if (local.dx >= w.x && local.dx <= w.x + w.width &&
+                        local.dy >= w.y && local.dy <= w.y + w.height) {
+                      onWidget = true;
+                      break;
+                    }
+                  }
+                  if (!onWidget) {
+                    ref.read(selectedWidgetIdProvider.notifier).state = null;
+                  }
+                }
+              },
+              child: DragTarget<WidgetType>(
+                onAcceptWithDetails: (details) {
+                  final type = details.data;
+                  final renderBox = _canvasKey.currentContext
+                      ?.findRenderObject() as RenderBox?;
+                  if (renderBox != null) {
+                    final local = renderBox.globalToLocal(details.offset);
+                    _addWidget(ref, type, local.dx, local.dy);
+                  }
+                },
+                builder: (context, candidateData, rejectedData) {
+                  return RepaintBoundary(
+                    key: _fullCanvasRepaintKey,
+                    child: Container(
+                    key: _canvasKey,
+                    width: math.max(
+                        page.width, MediaQuery.of(context).size.width),
+                    height: math.max(
+                        page.height, MediaQuery.of(context).size.height),
+                    decoration: BoxDecoration(
+                      border: designMode
+                          ? Border.all(
+                              color: selectedPaletteType != null
+                                  ? Colors.blue.withValues(alpha: 0.4)
+                                  : Colors.blue.withValues(alpha: 0.2),
+                              width: selectedPaletteType != null ? 2 : 1,
+                            )
+                          : null,
+                    ),
+                    child: Stack(
+                      children: [
+                        // Include background + grid in full canvas export
+                        if (page.backgroundImage != null)
+                          Positioned.fill(
+                            child: Image.network(page.backgroundImage!, fit: BoxFit.cover, gaplessPlayback: true),
+                          ),
+                        if (designMode && gridEnabled)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                painter: _GridPainter(gridSize),
+                              ),
+                            ),
+                          ),
+                        // Widgets
+                        ...(List.from(page.widgets)
                               ..sort((a, b) => (a.zOrder).compareTo(b.zOrder)))
                             .map((widget) {
                           return _buildWidget(
                               widget as ScadaWidget, ref, designMode);
-                        }).toList(),
-                      ),
-                    );
-                  },
-                ),
+                        }),
+                      ],
+                    ),
+                  ),
+                );
+                },
               ),
             ),
           ),
+        ),
+      ),
+    ),
+  ],
+),
+),
 
           // Smart Guide Lines overlay
           if (designMode)
@@ -914,7 +1535,396 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                 ),
               ),
             ),
+
+          // 🔔 Alarm Notification Banner
+          if (_showAlarmBanner)
+            Positioned(
+              top: 8,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: _lastAlarmType.contains('high')
+                        ? Colors.red.shade800.withValues(alpha: 0.9)
+                        : Colors.orange.shade800.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _lastAlarmType.contains('high')
+                          ? Colors.red.shade400
+                          : Colors.orange.shade400,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.4),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.warning_amber, color: Colors.white, size: 16),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          _lastAlarmMessage,
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () {
+                          setState(() => _showAlarmBanner = false);
+                          _alarmBannerTimer?.cancel();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close, color: Colors.white, size: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // 🖐 Space+Pan indicator
+          if (designMode && _spaceHeld)
+            Positioned(
+              bottom: 8,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF3B82F6).withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.blue.shade300, width: 1),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.blue.withValues(alpha: 0.3),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.open_with, color: Colors.white, size: 14),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Pan Mode — Drag to navigate',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          'Space',
+                          style: TextStyle(color: Colors.white, fontSize: 9, fontFamily: 'monospace'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // 🎯 Layer / Z-Order Panel
+          if (designMode && _showLayerPanel)
+            Positioned(
+              right: 8,
+              bottom: 8,
+              width: 240,
+              height: 300,
+              child: _buildLayerPanel(context, ref, page),
+            ),
         ],
+      ),
+    );
+  }
+
+  // ============ LAYER / Z-ORDER PANEL ============
+
+  Widget _buildLayerPanel(BuildContext context, WidgetRef ref, ScadaPage page) {
+    // Sort widgets by Z order (ascending = back to front)
+    final sortedWidgets = List<ScadaWidget>.from(page.widgets)
+      ..sort((a, b) => a.zOrder.compareTo(b.zOrder));
+
+    final selectedId = ref.watch(selectedWidgetIdProvider);
+    final maxZ = sortedWidgets.isEmpty ? 0 : sortedWidgets.last.zOrder;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF334155)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.4),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          // Header
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: Color(0xFF334155))),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.layers, color: Colors.cyan, size: 14),
+                const SizedBox(width: 6),
+                const Text('Layers',
+                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                Text('${sortedWidgets.length} items',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 9)),
+                const SizedBox(width: 4),
+                GestureDetector(
+                  onTap: () => setState(() => _showLayerPanel = false),
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.close, color: Colors.white54, size: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // List
+          Expanded(
+            child: sortedWidgets.isEmpty
+                ? const Center(
+                    child: Text('No widgets',
+                        style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                  )
+                : ListView.separated(
+                    itemCount: sortedWidgets.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFF334155)),
+                    itemBuilder: (ctx, i) {
+                      final w = sortedWidgets[sortedWidgets.length - 1 - i]; // top layer first
+                      final isSelected = w.id == selectedId;
+                      return InkWell(
+                        onTap: () {
+                          ref.read(selectedWidgetIdProvider.notifier).state = w.id;
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          color: isSelected
+                              ? const Color(0xFF3B82F6).withValues(alpha: 0.2)
+                              : null,
+                          child: Row(
+                            children: [
+                              // Z-order index badge
+                              Container(
+                                width: 20,
+                                height: 20,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? const Color(0xFF3B82F6).withValues(alpha: 0.3)
+                                      : Colors.white.withValues(alpha: 0.05),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  '${w.zOrder}',
+                                  style: TextStyle(
+                                    color: isSelected ? Colors.blue.shade300 : Colors.white54,
+                                    fontSize: 9,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              // Icon + Label
+                              Expanded(
+                                child: Text(
+                                  w.label,
+                                  style: TextStyle(
+                                    color: isSelected ? Colors.white : Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              // Z-order controls
+                              if (isSelected) ...[
+                                _layerBtn(Icons.vertical_align_top, 'Bring to Front', () {
+                                  ref.read(currentPageProvider.notifier).updateWidget(
+                                    w.copyWith(zOrder: maxZ + 1),
+                                  );
+                                  _pushUndo(ref);
+                                }),
+                                _layerBtn(Icons.keyboard_arrow_up, 'Bring Forward', () {
+                                  ref.read(currentPageProvider.notifier).updateWidget(
+                                    w.copyWith(zOrder: w.zOrder + 1),
+                                  );
+                                  _pushUndo(ref);
+                                }),
+                                _layerBtn(Icons.keyboard_arrow_down, 'Send Backward', () {
+                                  ref.read(currentPageProvider.notifier).updateWidget(
+                                    w.copyWith(zOrder: math.max(0, w.zOrder - 1)),
+                                  );
+                                  _pushUndo(ref);
+                                }),
+                                _layerBtn(Icons.vertical_align_bottom, 'Send to Back', () {
+                                  ref.read(currentPageProvider.notifier).updateWidget(
+                                    w.copyWith(zOrder: 0),
+                                  );
+                                  _pushUndo(ref);
+                                }),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// نمایش منوی راست‌کلیک برای ویجت
+  void _showWidgetContextMenu(
+      BuildContext context, WidgetRef ref, ScadaWidget widget, Offset position) {
+    final page = ref.read(currentPageProvider);
+    if (page == null) return;
+    final maxZ = page.widgets.fold<int>(0, (max, w) => w.zOrder > max ? w.zOrder : max);
+
+    showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(position.dx, position.dy, position.dx + 1, position.dy + 1),
+      color: const Color(0xFF1E293B),
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: Color(0xFF334155)),
+      ),
+      items: [
+        const PopupMenuItem(value: 'copy', child: _ContextMenuItem(icon: Icons.copy, label: 'Copy', shortcut: 'Ctrl+C')),
+        const PopupMenuItem(value: 'duplicate', child: _ContextMenuItem(icon: Icons.content_copy, label: 'Duplicate', shortcut: 'Ctrl+D')),
+        const PopupMenuItem(value: 'paste', child: _ContextMenuItem(icon: Icons.paste, label: 'Paste', shortcut: 'Ctrl+V')),
+        const PopupMenuDivider(height: 1),
+        const PopupMenuItem(value: 'cut', child: _ContextMenuItem(icon: Icons.cut, label: 'Cut', shortcut: 'Ctrl+X')),
+        const PopupMenuItem(value: 'delete', child: _ContextMenuItem(icon: Icons.delete, label: 'Delete', shortcut: 'Del', color: Colors.redAccent)),
+        const PopupMenuDivider(height: 1),
+        PopupMenuItem(
+          value: 'lock',
+          child: _ContextMenuItem(
+            icon: widget.locked ? Icons.lock_open : Icons.lock,
+            label: widget.locked ? 'Unlock' : 'Lock',
+            shortcut: '',
+          ),
+        ),
+        const PopupMenuDivider(height: 1),
+        const PopupMenuItem(value: 'forward', child: _ContextMenuItem(icon: Icons.arrow_upward, label: 'Bring Forward')),
+        const PopupMenuItem(value: 'backward', child: _ContextMenuItem(icon: Icons.arrow_downward, label: 'Send Backward')),
+        const PopupMenuItem(value: 'front', child: _ContextMenuItem(icon: Icons.vertical_align_top, label: 'Bring to Front')),
+        const PopupMenuItem(value: 'back', child: _ContextMenuItem(icon: Icons.vertical_align_bottom, label: 'Send to Back')),
+        const PopupMenuDivider(height: 1),
+        const PopupMenuItem(value: 'properties', child: _ContextMenuItem(icon: Icons.tune, label: 'Properties')),
+      ],
+    ).then((value) {
+      if (value == null || !mounted) return;
+      switch (value) {
+        case 'copy':
+          _copyWidget(ref);
+          break;
+        case 'duplicate':
+          _duplicateWidget(ref);
+          break;
+        case 'paste':
+          _pasteWidget(ref);
+          break;
+        case 'cut':
+          _cutWidget(ref);
+          break;
+        case 'delete':
+          _deleteWidget(ref);
+          break;
+        case 'lock':
+          ref.read(currentPageProvider.notifier).updateWidget(
+            widget.copyWith(locked: !widget.locked),
+          );
+          _pushUndo(ref);
+          break;
+        case 'forward':
+          ref.read(currentPageProvider.notifier).updateWidget(
+            widget.copyWith(zOrder: widget.zOrder + 1),
+          );
+          _pushUndo(ref);
+          break;
+        case 'backward':
+          ref.read(currentPageProvider.notifier).updateWidget(
+            widget.copyWith(zOrder: math.max(0, widget.zOrder - 1)),
+          );
+          _pushUndo(ref);
+          break;
+        case 'front':
+          ref.read(currentPageProvider.notifier).updateWidget(
+            widget.copyWith(zOrder: maxZ + 1),
+          );
+          _pushUndo(ref);
+          break;
+        case 'back':
+          ref.read(currentPageProvider.notifier).updateWidget(
+            widget.copyWith(zOrder: 0),
+          );
+          _pushUndo(ref);
+          break;
+        case 'properties':
+          ref.read(panelsVisibleProvider.notifier).update((s) => {...s, 'propertyPanel': true});
+          break;
+      }
+    });
+  }
+
+  void _cutWidget(WidgetRef ref) {
+    _copyWidget(ref);
+    _deleteWidget(ref);
+  }
+
+  Widget _layerBtn(IconData icon, String tooltip, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: Icon(icon, size: 12, color: Colors.white54),
+        ),
       ),
     );
   }
@@ -973,6 +1983,19 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
 
                 if (widget.locked) return;
 
+                // Multi-select drag: ذخیره موقعیت شروع همه ویجت‌های انتخاب شده
+                final page = ref.read(currentPageProvider);
+                if (multiMode && page != null) {
+                  final starts = <String, ({double x, double y})>{};
+                  for (final wid in multiIds) {
+                    final idx = page.widgets.indexWhere((w) => w.id == wid);
+                    if (idx != -1) {
+                      starts[wid] = (x: page.widgets[idx].x, y: page.widgets[idx].y);
+                    }
+                  }
+                  _multiDragStarts = starts;
+                }
+
                 // شروع درگ
                 setState(() {
                   _draggingWidgetId = widget.id;
@@ -989,6 +2012,36 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                 }
 
                 final delta = event.position - _pointerStartGlobal!;
+
+                // Multi-select drag: حرکت همه ویجت‌های انتخاب شده
+                final isMulti = ref.read(multiSelectModeProvider) && _multiDragStarts.isNotEmpty;
+                if (isMulti) {
+                  final page2 = ref.read(currentPageProvider);
+                  if (page2 != null) {
+                    for (final entry in _multiDragStarts.entries) {
+                      final wid = entry.key;
+                      final start = entry.value;
+                      final idx = page2.widgets.indexWhere((w) => w.id == wid);
+                      if (idx == -1) continue;
+                      var nx = start.x + delta.dx;
+                      var ny = start.y + delta.dy;
+                      if (ref.read(snapToGridProvider) && ref.read(gridEnabledProvider)) {
+                        final grid = ref.read(gridSizeProvider);
+                        nx = (nx / grid).round() * grid.toDouble();
+                        ny = (ny / grid).round() * grid.toDouble();
+                      }
+                      ref.read(currentPageProvider.notifier).updateWidget(
+                        page2.widgets[idx].copyWith(
+                          x: math.max(0.0, nx),
+                          y: math.max(0.0, ny),
+                        ),
+                      );
+                    }
+                  }
+                  return; // Multi-select done
+                }
+
+                // Single drag (original logic)
                 var newX = _widgetStartX + delta.dx;
                 var newY = _widgetStartY + delta.dy;
 
@@ -1015,9 +2068,16 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                   ref.read(activeGuidesProvider.notifier).state = guides;
                 }
 
-                ref
-                    .read(currentPageProvider.notifier)
-                    .updateWidget(widget.copyWith(x: newX, y: newY));
+                // فقط در صورت تغییر موقعیت آپدیت کن (جلوگیری از rebuildهای بی‌مورد)
+                if ((widget.x - newX).abs() > 0.5 || (widget.y - newY).abs() > 0.5) {
+                  try {
+                    ref
+                        .read(currentPageProvider.notifier)
+                        .updateWidget(widget.copyWith(x: newX, y: newY));
+                  } catch (_) {
+                    // از lifecycle errors در حین درگ صرف‌نظر کن
+                  }
+                }
               },
               onPointerUp: (event) {
                 if (_draggingWidgetId != widget.id) return;
@@ -1025,6 +2085,9 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                 // پاک کردن guides
                 ref.read(activeGuidesProvider.notifier).state =
                     const SmartGuideLines();
+
+                // Multi-select: cleanup
+                _multiDragStarts = {};
 
                 // Undo
                 final p = ref.read(currentPageProvider);
@@ -1043,6 +2106,7 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                 if (_draggingWidgetId == widget.id) {
                   ref.read(activeGuidesProvider.notifier).state =
                       const SmartGuideLines();
+                  _multiDragStarts = {};
                   setState(() {
                     _draggingWidgetId = null;
                     _pointerStartGlobal = null;
@@ -1057,6 +2121,12 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                       widget.linkedPageId!.isNotEmpty) {
                     _navigateToPage(context, ref, widget.linkedPageId!);
                   }
+                },
+                onSecondaryTapDown: (details) {
+                  if (!designMode || selectedPaletteType != null) return;
+                  // Select widget on right-click
+                  ref.read(selectedWidgetIdProvider.notifier).state = widget.id;
+                  _showWidgetContextMenu(context, ref, widget, details.globalPosition);
                 },
                 child: Container(
                   decoration: isMultiSelected
@@ -1122,11 +2192,13 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
                         () {
                       ref.read(currentPageProvider.notifier).updateWidget(
                           widget.copyWith(zOrder: widget.zOrder + 1));
+                      _pushUndo(ref);
                     }),
                     _actionButton(Icons.arrow_downward, Colors.white54, 'Back',
                         () {
                       ref.read(currentPageProvider.notifier).updateWidget(widget
                           .copyWith(zOrder: math.max(0, widget.zOrder - 1)));
+                      _pushUndo(ref);
                     }),
                     const SizedBox(width: 4),
                     Text('${widget.width.toInt()}×${widget.height.toInt()}',
@@ -1203,6 +2275,8 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
               _resizeData = null;
               _resizePointerStart = null;
               setState(() => _isResizing = false);
+              // Clear guide lines
+              ref.read(activeGuidesProvider.notifier).state = const SmartGuideLines();
 
               // Undo
               final p = ref.read(currentPageProvider);
@@ -1216,6 +2290,7 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
               _resizeData = null;
               _resizePointerStart = null;
               setState(() => _isResizing = false);
+              ref.read(activeGuidesProvider.notifier).state = const SmartGuideLines();
             },
 
             child: Container(
@@ -1320,9 +2395,40 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
     );
   }
 
-  final double _resizeStartScale = 1.0;
+  // ============ ZOOM CONTROLS ============
 
-  double _getScale(WidgetRef ref) => 1.0;
+  void _zoomIn() {
+    final newScale = (_canvasScale * 1.25).clamp(0.1, 5.0);
+    final s = MediaQuery.of(context).size;
+    final cx = _lastCanvasMousePos?.dx ?? s.width / 2;
+    final cy = _lastCanvasMousePos?.dy ?? s.height / 2;
+    final matrix = _transformController.value.clone();
+    matrix.translate(-cx, -cy);
+    matrix.scale(newScale / _canvasScale, newScale / _canvasScale);
+    matrix.translate(cx, cy);
+    _transformController.value = matrix;
+    setState(() => _canvasScale = newScale);
+  }
+
+  void _zoomOut() {
+    final newScale = (_canvasScale / 1.25).clamp(0.1, 5.0);
+    final s = MediaQuery.of(context).size;
+    final cx = _lastCanvasMousePos?.dx ?? s.width / 2;
+    final cy = _lastCanvasMousePos?.dy ?? s.height / 2;
+    final matrix = _transformController.value.clone();
+    matrix.translate(-cx, -cy);
+    matrix.scale(newScale / _canvasScale, newScale / _canvasScale);
+    matrix.translate(cx, cy);
+    _transformController.value = matrix;
+    setState(() => _canvasScale = newScale);
+  }
+
+  void _zoomToFit() {
+    _transformController.value = Matrix4.identity();
+    setState(() => _canvasScale = 1.0);
+  }
+
+  double _getScale(WidgetRef ref) => _canvasScale;
 
   void _applyResize(WidgetRef ref, ScadaWidget widget, ResizeData data,
       double dx, double dy) {
@@ -1341,6 +2447,16 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
     if (handle.contains('n')) {
       newH = math.max(40, data.startH - dy);
       newY = data.startY + dy;
+    }
+
+    // ✅ Snap to Smart Guides during resize
+    if (ref.read(smartGuidesEnabledProvider)) {
+      final tempWidget = widget.copyWith(x: newX, y: newY, width: newW, height: newH);
+      final guides = _computeSmartGuides(ref, tempWidget, newX, newY);
+      final (sx, sy) = _snapToGuides(guides, tempWidget, newX, newY);
+      newX = sx;
+      newY = sy;
+      ref.read(activeGuidesProvider.notifier).state = guides;
     }
 
     ref.read(currentPageProvider.notifier).updateWidget(
@@ -1372,6 +2488,7 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> {
 ScadaWidget _createWidget(String id, WidgetType type, double x, double y) {
   final Map<WidgetType, Map<String, double>> sizes = {
     WidgetType.gauge: {'w': 200, 'h': 200},
+    WidgetType.analogGauge: {'w': 200, 'h': 200},
     WidgetType.verticalTank: {'w': 120, 'h': 250},
     WidgetType.horizontalTank: {'w': 250, 'h': 120},
     WidgetType.temperature: {'w': 80, 'h': 220},
@@ -1406,6 +2523,20 @@ ScadaWidget _createWidget(String id, WidgetType type, double x, double y) {
     WidgetType.spcChart: {'w': 400, 'h': 250},
     WidgetType.animatedPath: {'w': 250, 'h': 50},
     WidgetType.dataTable: {'w': 400, 'h': 250},
+    WidgetType.singleSegmentBar: {'w': 80, 'h': 200},
+    WidgetType.batchSegmentBar: {'w': 250, 'h': 200},
+    WidgetType.singleIndicatorBar: {'w': 60, 'h': 200},
+    WidgetType.batchIndicatorBar: {'w': 80, 'h': 250},
+    WidgetType.pump: {'w': 120, 'h': 120},
+    WidgetType.compressor: {'w': 140, 'h': 120},
+    WidgetType.flowMeter: {'w': 160, 'h': 60},
+    WidgetType.battery: {'w': 60, 'h': 100},
+    WidgetType.multiStateLed: {'w': 70, 'h': 80},
+    WidgetType.imageStateLed: {'w': 90, 'h': 110},
+    WidgetType.cylinder: {'w': 100, 'h': 160},
+    WidgetType.siloHopper: {'w': 140, 'h': 180},
+    WidgetType.pieChart: {'w': 200, 'h': 200},
+    WidgetType.horizontalThermo: {'w': 200, 'h': 60},
   };
   final size = sizes[type]!;
   final unit = type == WidgetType.temperature
@@ -1434,6 +2565,7 @@ double _getPreviewValue(WidgetType type) {
   switch (type) {
     // Gauges & displays: 50% مقدار
     case WidgetType.gauge:
+    case WidgetType.analogGauge:
     case WidgetType.pressure:
     case WidgetType.digitalDisplay:
     case WidgetType.slider:
@@ -1477,6 +2609,39 @@ double _getPreviewValue(WidgetType type) {
     // Animated path
     case WidgetType.animatedPath:
       return 1;
+    // Segment bars
+    case WidgetType.singleSegmentBar:
+      return 65;
+    case WidgetType.batchSegmentBar:
+      return 60;
+    case WidgetType.singleIndicatorBar:
+      return 70;
+    case WidgetType.batchIndicatorBar:
+      return 65;
+    // Industrial
+    case WidgetType.pump:
+      return 1500;
+    case WidgetType.compressor:
+      return 1;
+    case WidgetType.flowMeter:
+      return 50;
+    // Power
+    case WidgetType.battery:
+      return 75;
+    case WidgetType.multiStateLed:
+      return 1;
+    case WidgetType.imageStateLed:
+      return 1;
+    // Vessels
+    case WidgetType.cylinder:
+      return 60;
+    case WidgetType.siloHopper:
+      return 55;
+    // Charts
+    case WidgetType.pieChart:
+      return 50;
+    case WidgetType.horizontalThermo:
+      return 45;
     // Static widgets: بدون مقدار
     default:
       return 0;
@@ -1492,6 +2657,11 @@ bool _getPreviewBool(WidgetType type) {
     case WidgetType.motor:
     case WidgetType.fan:
     case WidgetType.animatedPath:
+    case WidgetType.pump:
+    case WidgetType.compressor:
+    case WidgetType.multiStateLed:
+    case WidgetType.imageStateLed:
+    case WidgetType.flowMeter:
       return true;
     default:
       return false;
@@ -1562,6 +2732,196 @@ bool _getPreviewBool(WidgetType type) {
     }
   }
 
+  void _duplicateWidget(WidgetRef ref) {
+    final id = ref.read(selectedWidgetIdProvider);
+    final page = ref.read(currentPageProvider);
+    if (id == null || page == null) return;
+    final idx = page.widgets.indexWhere((w) => w.id == id);
+    if (idx == -1) return;
+    final original = page.widgets[idx];
+    final newId = const Uuid().v4();
+    // Use existing _copyWidget logic: create new ScadaWidget from scratch
+    // because copyWith doesn't support id parameter
+    final copy = original.copyWith(
+      x: original.x + 30,
+      y: original.y + 30,
+      label: '${original.label} Copy',
+    );
+    final copied = ScadaWidget(
+      id: newId,
+      type: copy.type,
+      label: copy.label,
+      x: copy.x,
+      y: copy.y,
+      width: copy.width,
+      height: copy.height,
+      zero: copy.zero,
+      span: copy.span,
+      offset: copy.offset,
+      multiplier: copy.multiplier,
+      unit: copy.unit,
+      value: copy.value,
+      boolValue: copy.boolValue,
+      currentState: copy.currentState,
+      dataSource: copy.dataSource,
+      alarm: copy.alarm,
+      primaryColor: copy.primaryColor,
+      secondaryColor: copy.secondaryColor,
+      backgroundColor: copy.backgroundColor,
+      textColor: copy.textColor,
+      activeColor: copy.activeColor,
+      inactiveColor: copy.inactiveColor,
+      connectionStatus: copy.connectionStatus,
+      animated: copy.animated,
+    );
+    copied.minValue = copy.minValue;
+    copied.maxValue = copy.maxValue;
+    ref.read(currentPageProvider.notifier).addWidget(copied);
+    ref.read(selectedWidgetIdProvider.notifier).state = newId;
+    _pushUndo(ref);
+  }
+
+  void _pasteWidget(WidgetRef ref) {
+    if (_copiedWidgetJson == null) return;
+    final page = ref.read(currentPageProvider);
+    if (page == null) return;
+    final newId = const Uuid().v4();
+    final json = Map<String, dynamic>.from(_copiedWidgetJson!);
+    json['id'] = newId;
+    final widget = ScadaWidget.fromJson(json);
+    ref.read(currentPageProvider.notifier).addWidget(widget.copyWith(
+      x: widget.x + 30,
+      y: widget.y + 30,
+      label: '${widget.label} (pasted)',
+    ));
+    ref.read(selectedWidgetIdProvider.notifier).state = newId;
+    _pushUndo(ref);
+  }
+
+  void _selectAllWidgets(WidgetRef ref) {
+    final page = ref.read(currentPageProvider);
+    if (page == null || page.widgets.isEmpty) return;
+    // Select the first widget and enable multi-select
+    ref.read(multiSelectModeProvider.notifier).state = true;
+    ref.read(multiSelectedIdsProvider.notifier).state =
+        page.widgets.map((w) => w.id).toSet();
+  }
+
+  // ============ ALIGN / DISTRIBUTE TOOLS ============
+
+  void _alignWidgets(WidgetRef ref, String axis, String side) {
+    final page = ref.read(currentPageProvider);
+    final ids = ref.read(multiSelectedIdsProvider);
+    if (page == null || ids.length < 2) return;
+    final sel = page.widgets.where((w) => ids.contains(w.id)).toList();
+    if (sel.isEmpty) return;
+
+    double target;
+    if (axis == 'horizontal') {
+      if (side == 'start') {
+        target = sel.map((w) => w.x).reduce(math.min);
+      } else if (side == 'end') {
+        target = sel.map((w) => w.x + w.width).reduce(math.max) -
+            (sel.length == 1 ? sel.first.width : 0);
+        // For 'end' alignment, set right edges
+        for (final w in sel) {
+          ref.read(currentPageProvider.notifier).updateWidget(
+            w.copyWith(x: target - w.width),
+          );
+        }
+        _pushUndo(ref);
+        return;
+      } else {
+        final center = sel.map((w) => w.x + w.width / 2).reduce((a, b) => a + b) / sel.length;
+        for (final w in sel) {
+          ref.read(currentPageProvider.notifier).updateWidget(
+            w.copyWith(x: center - w.width / 2),
+          );
+        }
+        _pushUndo(ref);
+        return;
+      }
+    } else {
+      if (side == 'start') {
+        target = sel.map((w) => w.y).reduce(math.min);
+      } else if (side == 'end') {
+        target = sel.map((w) => w.y + w.height).reduce(math.max);
+        for (final w in sel) {
+          ref.read(currentPageProvider.notifier).updateWidget(
+            w.copyWith(y: target - w.height),
+          );
+        }
+        _pushUndo(ref);
+        return;
+      } else {
+        final center = sel.map((w) => w.y + w.height / 2).reduce((a, b) => a + b) / sel.length;
+        for (final w in sel) {
+          ref.read(currentPageProvider.notifier).updateWidget(
+            w.copyWith(y: center - w.height / 2),
+          );
+        }
+        _pushUndo(ref);
+        return;
+      }
+    }
+
+    // For 'start' alignment (single target for all)
+    for (final w in sel) {
+      if (axis == 'horizontal') {
+        ref.read(currentPageProvider.notifier).updateWidget(
+          w.copyWith(x: target),
+        );
+      } else {
+        ref.read(currentPageProvider.notifier).updateWidget(
+          w.copyWith(y: target),
+        );
+      }
+    }
+    _pushUndo(ref);
+  }
+
+  void _distributeWidgets(WidgetRef ref, String axis) {
+    final page = ref.read(currentPageProvider);
+    final ids = ref.read(multiSelectedIdsProvider);
+    if (page == null || ids.length < 3) return;
+    final sel = page.widgets.where((w) => ids.contains(w.id)).toList();
+    if (sel.length < 3) return;
+
+    if (axis == 'horizontal') {
+      sel.sort((a, b) => a.x.compareTo(b.x));
+      final minX = sel.first.x;
+      final maxX = sel.last.x + sel.last.width;
+      final totalSpace = maxX - minX;
+      final totalWidth = sel.fold(0.0, (sum, w) => sum + w.width);
+      final gap = (totalSpace - totalWidth) / (sel.length - 1);
+      var cx = sel.first.x + sel.first.width;
+      for (final w in sel.skip(1).take(sel.length - 2)) {
+        cx += gap;
+        ref.read(currentPageProvider.notifier).updateWidget(
+          w.copyWith(x: cx),
+        );
+        cx += w.width;
+      }
+    } else {
+      sel.sort((a, b) => a.y.compareTo(b.y));
+      final minY = sel.first.y;
+      final maxY = sel.last.y + sel.last.height;
+      final totalSpace = maxY - minY;
+      final totalHeight = sel.fold(0.0, (sum, w) => sum + w.height);
+      final gap = (totalSpace - totalHeight) / (sel.length - 1);
+      var cy = sel.first.y + sel.first.height;
+      for (final w in sel.skip(1).take(sel.length - 2)) {
+        cy += gap;
+        ref.read(currentPageProvider.notifier).updateWidget(
+          w.copyWith(y: cy),
+        );
+        cy += w.height;
+        cy += gap;
+      }
+    }
+    _pushUndo(ref);
+  }
+
   Future<void> _savePage(WidgetRef ref) async {
     await ref.read(currentPageProvider.notifier).save();
     if (mounted) {
@@ -1580,7 +2940,7 @@ bool _getPreviewBool(WidgetType type) {
   }
 
   void _goBack(BuildContext context, WidgetRef ref) {
-    _dataService.stop();
+    _disconnectWebSocket();
     ref.read(pagesProvider.notifier).loadPages();
     ref.read(designModeProvider.notifier).state = false;
     ref.read(selectedWidgetIdProvider.notifier).state = null;
@@ -1591,6 +2951,398 @@ bool _getPreviewBool(WidgetType type) {
 
   String _timeString(DateTime dt) {
     return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
+  }
+
+  // ============ EXPORT / SCREENSHOT ============
+
+  Future<Uint8List?> _captureScreenshot({bool fullCanvas = false}) async {
+    try {
+      final key = fullCanvas ? _fullCanvasRepaintKey : _repaintBoundaryKey;
+      final boundary = key.currentContext
+          ?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return null;
+      final image = await boundary.toImage(pixelRatio: fullCanvas ? 1.0 : 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      return byteData?.buffer.asUint8List();
+    } catch (e) {
+      debugPrint('❌ Screenshot error: $e');
+      return null;
+    }
+  }
+
+  Future<void> _exportFullCanvasPng() async {
+    setState(() => _isExporting = true);
+    try {
+      final bytes = await _captureScreenshot(fullCanvas: true);
+      if (bytes == null || !mounted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to capture full canvas')),
+          );
+        }
+        return;
+      }
+      final page = ref.read(currentPageProvider);
+      final title = page?.title ?? 'workspace';
+      final filename = '${title}_full_${DateTime.now().millisecondsSinceEpoch}.png';
+      final saved = await saveFileToDownloads(bytes, filename);
+      if (mounted) {
+        if (saved != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Full canvas saved: $saved')),
+          );
+        } else {
+          final pdf = pw.Document();
+          pdf.addPage(pw.Page(
+            pageFormat: PdfPageFormat.a4.landscape,
+            build: (_) => pw.Image(pw.MemoryImage(bytes)),
+          ));
+          await Printing.sharePdf(
+            bytes: await pdf.save(),
+            filename: filename.replaceAll('.png', '.pdf'),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Full canvas export error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  void _showPageSettings(BuildContext context, WidgetRef ref) {
+    final page = ref.read(currentPageProvider);
+    if (page == null) return;
+
+    final bgColorCtrl = TextEditingController(text: page.backgroundColor);
+    final bgImageCtrl = TextEditingController(text: page.backgroundImage ?? '');
+    final titleCtrl = TextEditingController(text: page.title);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF1E293B),
+          title: const Text('Page Settings', style: TextStyle(color: Colors.white, fontSize: 14)),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _dialogField('Title', titleCtrl, (v) {
+                    ref.read(currentPageProvider.notifier).updatePage(page.copyWith(title: v));
+                  }),
+                  const SizedBox(height: 12),
+                  _dialogField('Background Color (hex)', bgColorCtrl, (v) {
+                    ref.read(currentPageProvider.notifier).updatePage(page.copyWith(backgroundColor: v));
+                  }),
+                  const SizedBox(height: 8),
+                  _dialogField('Background Image URL', bgImageCtrl, (v) {
+                    ref.read(currentPageProvider.notifier).updatePage(page.copyWith(backgroundImage: v.isEmpty ? null : v));
+                  }, hint: 'https://example.com/bg.jpg'),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          decoration: _inputDec('Width'),
+                          controller: TextEditingController(text: page.width.toInt().toString()),
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                          keyboardType: TextInputType.number,
+                          onChanged: (v) {
+                            final w = double.tryParse(v) ?? page.width;
+                            ref.read(currentPageProvider.notifier).updatePage(page.copyWith(width: w.clamp(100, 10000)));
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          decoration: _inputDec('Height'),
+                          controller: TextEditingController(text: page.height.toInt().toString()),
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                          keyboardType: TextInputType.number,
+                          onChanged: (v) {
+                            final h = double.tryParse(v) ?? page.height;
+                            ref.read(currentPageProvider.notifier).updatePage(page.copyWith(height: h.clamp(100, 10000)));
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Quick background colors:', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6, runSpacing: 6,
+                    children: ['#1A1A2E', '#0F172A', '#1E293B', '#111827', '#0B1120', '#1a1a2e', '#16213E', '#0F3460', '#1B1B2F', '#2C3E50', '#34495E', '#2d3436'].map((hex) {
+                      final isSelected = page.backgroundColor.toLowerCase() == hex.toLowerCase();
+                      return GestureDetector(
+                        onTap: () {
+                          ref.read(currentPageProvider.notifier).updatePage(page.copyWith(backgroundColor: hex));
+                          bgColorCtrl.text = hex;
+                          setDialogState(() {});
+                        },
+                        child: Container(
+                          width: 28, height: 28,
+                          decoration: BoxDecoration(
+                            color: colorFromHex(hex),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: isSelected ? Colors.white : Colors.white24, width: isSelected ? 2 : 1),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close', style: TextStyle(color: Colors.white70)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _inputDec(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      filled: true,
+      fillColor: const Color(0xFF0F172A),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(6),
+        borderSide: const BorderSide(color: Color(0xFF334155)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(6),
+        borderSide: const BorderSide(color: Color(0xFF334155)),
+      ),
+    );
+  }
+
+  Widget _dialogField(String label, TextEditingController ctrl, Function(String) onChanged, {String? hint}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+        const SizedBox(height: 4),
+        TextField(
+          controller: ctrl,
+          style: const TextStyle(color: Colors.white, fontSize: 12),
+          onChanged: onChanged,
+          decoration: _inputDec(hint ?? ''),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _exportPng() async {
+    setState(() => _isExporting = true);
+    try {
+      final bytes = await _captureScreenshot();
+      if (bytes == null || !mounted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to capture screenshot')),
+          );
+        }
+        return;
+      }
+      final page = ref.read(currentPageProvider);
+      final title = page?.title ?? 'workspace';
+      final filename = '${title}_${DateTime.now().millisecondsSinceEpoch}.png';
+      final saved = await saveFileToDownloads(bytes, filename);
+      if (mounted) {
+        if (saved != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Saved: $saved')),
+          );
+        } else {
+          // Mobile: wrap PNG into PDF and share via system share dialog
+          final pdf = pw.Document();
+          pdf.addPage(
+            pw.Page(
+              pageFormat: PdfPageFormat.a4.landscape,
+              build: (_) => pw.Image(pw.MemoryImage(bytes)),
+            ),
+          );
+          await Printing.sharePdf(
+            bytes: await pdf.save(),
+            filename: filename.replaceAll('.png', '.pdf'),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    setState(() => _isExporting = true);
+    try {
+      final pngBytes = await _captureScreenshot();
+      if (pngBytes == null || !mounted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to capture screenshot')),
+          );
+        }
+        return;
+      }
+      final page = ref.read(currentPageProvider);
+      final title = page?.title ?? 'SCADA Workspace';
+
+      final pdf = pw.Document();
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4.landscape,
+          margin: const pw.EdgeInsets.all(20),
+          build: (pw.Context ctx) {
+            return pw.Column(
+              children: [
+                pw.Container(
+                  padding: const pw.EdgeInsets.all(12),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColor.fromHex('#1E293B'),
+                    borderRadius: pw.BorderRadius.circular(8),
+                  ),
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text(title,
+                          style: const pw.TextStyle(
+                              fontSize: 18,
+                              color: PdfColors.white,
+                              fontWeight: pw.FontWeight.bold)),
+                      pw.Text(
+                        '${DateTime.now().year}/${DateTime.now().month}/${DateTime.now().day}',
+                        style: const pw.TextStyle(
+                            fontSize: 10, color: PdfColors.grey400),
+                      ),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(height: 12),
+                pw.Expanded(
+                  child: pw.Image(pw.MemoryImage(pngBytes)),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      final pdfBytes = await pdf.save();
+      final filename = '${title}_${DateTime.now().millisecondsSinceEpoch}.pdf';
+
+      final saved = await saveFileToDownloads(pdfBytes, filename);
+      if (mounted) {
+        if (saved != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Saved: $saved')),
+          );
+        } else {
+          await Printing.sharePdf(bytes: pdfBytes, filename: filename);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export PDF error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  /// Export current page as JSON file
+  Future<void> _exportJson() async {
+    final page = ref.read(currentPageProvider);
+    if (page == null) return;
+    
+    try {
+      final jsonData = {
+        'scada_version': '1.0.0',
+        'exportedAt': DateTime.now().toIso8601String(),
+        'page': page.toSaveJson(),
+        'widgetCount': page.widgets.length,
+      };
+      
+      final jsonString = const JsonEncoder.withIndent('  ').convert(jsonData);
+      final bytes = utf8.encode(jsonString);
+      final filename = '${page.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}.scada.json';
+      
+      // Try file_picker save dialog (desktop)
+      bool saved = false;
+      try {
+        final result = await FilePicker.platform.saveFile(
+          dialogTitle: 'Export SCADA Page',
+          fileName: filename,
+          type: FileType.custom,
+          allowedExtensions: ['json'],
+          bytes: bytes,
+        );
+        if (result != null) saved = true;
+      } catch (_) {
+        // Fallback to downloads
+      }
+      
+      if (!saved) {
+        // Fallback: save to downloads folder
+        final path = await saveFileToDownloads(Uint8List.fromList(bytes), filename);
+        if (path != null) saved = true;
+      }
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(saved ? '✅ Exported: $filename' : '⚠️ Could not save file. Copying to clipboard instead.'),
+            backgroundColor: saved ? const Color(0xFF16A34A) : Colors.orange,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+        
+        if (!saved) {
+          // Clipboard fallback
+          await Clipboard.setData(ClipboardData(text: jsonString));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('✅ JSON copied to clipboard!'),
+                backgroundColor: Color(0xFF2563EB),
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Export JSON error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 }
 
@@ -1621,10 +3373,56 @@ class ResizeData {
     required this.startW,
     required this.startH,
   });
+}/// ============ WIDGET FOR CONTEXT MENU ITEM ============
+
+class _ContextMenuItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String shortcut;
+  final Color? color;
+
+  const _ContextMenuItem({
+    required this.icon,
+    required this.label,
+    this.shortcut = '',
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 200,
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color ?? Colors.white70),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color ?? Colors.white,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          if (shortcut.isNotEmpty)
+            Text(
+              shortcut,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.3),
+                fontSize: 10,
+                fontFamily: 'monospace',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SmartGuidesPainter extends CustomPainter {
   final SmartGuideLines guides;
+
   _SmartGuidesPainter(this.guides);
 
   @override

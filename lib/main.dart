@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_scada/screens/main_shell.dart';
 import 'package:flutter_scada/utils/persian-datetime-picker/lib/persian_datetime_picker.dart';
+import 'package:flutter_scada/utils/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 import 'providers/providers.dart';
@@ -20,18 +21,6 @@ void main() async {
   String? initialToken;
   User? initialUser;
 
-  //برای ویندوز
-  // await windowManager.waitUntilReadyToShow(
-  //   const WindowOptions(
-  //     size: Size(1400, 850),
-  //     minimumSize: Size(1100, 700),
-  //     title: 'سیستم SCADA',
-  //   ),
-  //   () async {
-  //     await windowManager.show();
-  //     await windowManager.focus();
-  //   },
-  // );
   if (token != null && userJson != null) {
     try {
       initialToken = token;
@@ -72,14 +61,12 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
-    // _restoreSession();
   }
 
   Future<void> _restoreSession() async {
     final session = ref.read(_sessionOverride);
     if (session != null) {
       ref.read(authProvider.notifier).setSession(session.user, session.token);
-      // Verify token validity
       await ref.read(authProvider.notifier).checkAuth();
       if (ref.read(authProvider).user != null) {
         await ref.read(pagesProvider.notifier).loadPages();
@@ -90,6 +77,10 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+    final themeId = ref.watch(currentThemeProvider);
+
+    // Get the complete ThemeData from our theme system
+    final themeData = AppTheme.getThemeById(themeId);
 
     return MaterialApp(
       title: 'SCADA System',
@@ -103,21 +94,11 @@ class _MyAppState extends ConsumerState<MyApp> {
         PersianMaterialLocalizations.delegate,
         PersianCupertinoLocalizations.delegate,
       ],
-      // theme: AppTheme.darkTheme,
-      // builder: (context, child) {
-      //   return Directionality(
-      //     textDirection: TextDirection.rtl,
-      //     child: child!,
-      //   );
-      // },
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        primarySwatch: Colors.blue,
-        visualDensity: VisualDensity.adaptivePlatformDensity,
-        useMaterial3: true,
-        fontFamily: 'Vazirmatn',
-      ),
-      // home :const ReportScreen(),
+      themeMode: themeData.brightness == Brightness.dark
+          ? ThemeMode.dark
+          : ThemeMode.light,
+      darkTheme: themeData.brightness == Brightness.dark ? themeData : null,
+      theme: themeData.brightness == Brightness.light ? themeData : null,
       home: !authState.isAuthenticated ? const AuthScreen() : const MainShell(),
     );
   }
