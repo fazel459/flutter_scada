@@ -676,7 +676,7 @@ class AlarmNotifier extends StateNotifier<AlarmState> {
     if (state.isLoading) return;
     state = state.copyWith(isLoading: true);
     try {
-      final count = await _api.acknowledgeAllAlarms();
+      await _api.acknowledgeAllAlarms();
       _localAlarms.clear();
       state = state.copyWith(
         alarms: state.alarms.where((a) => a.acknowledged).toList(),

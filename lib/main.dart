@@ -61,8 +61,10 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
+    // _restoreSession() ;
   }
 
+  // ignore: unused_element
   Future<void> _restoreSession() async {
     final session = ref.read(_sessionOverride);
     if (session != null) {

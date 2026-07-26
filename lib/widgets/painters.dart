@@ -21,8 +21,6 @@ class GaugePainter extends CustomPainter {
 
   GaugePainter(this.widget, {this.blinkOpacity = 1.0});
 
-  static const double _startAngleDeg = -225.0;
-  static const double _endAngleDeg = 45.0;
   static const double _startAngleRad = -225 * math.pi / 180;
   static const double _sweepAngleRad = 270 * math.pi / 180;
 
@@ -91,7 +89,9 @@ class GaugePainter extends CustomPainter {
       if (hiSweep > 0.01) {
         canvas.drawArc(
           Rect.fromCircle(center: Offset(cx, cy), radius: scaleR),
-          hiStart, hiSweep, false,
+          hiStart,
+          hiSweep,
+          false,
           Paint()
             ..color = colorFromHex(widget.alarm.alarmColor)
                 .withValues(alpha: isAlarm ? 0.35 : 0.18)
@@ -106,7 +106,9 @@ class GaugePainter extends CustomPainter {
       if (loSweep > 0.01) {
         canvas.drawArc(
           Rect.fromCircle(center: Offset(cx, cy), radius: scaleR),
-          _startAngleRad, loSweep, false,
+          _startAngleRad,
+          loSweep,
+          false,
           Paint()
             ..color = const Color(0xFF3498DB).withValues(alpha: 0.18)
             ..style = PaintingStyle.stroke
@@ -131,9 +133,7 @@ class GaugePainter extends CustomPainter {
         Offset(cx + startR * math.cos(theta), cy + startR * math.sin(theta)),
         Offset(cx + endR * math.cos(theta), cy + endR * math.sin(theta)),
         Paint()
-          ..color = isMain
-              ? const Color(0xFFB0B4BE)
-              : const Color(0xFF8A8E98)
+          ..color = isMain ? const Color(0xFFB0B4BE) : const Color(0xFF8A8E98)
           ..strokeWidth = isMain ? 2 : 1.5
           ..strokeCap = StrokeCap.round,
       );
@@ -174,7 +174,10 @@ class GaugePainter extends CustomPainter {
 
     // Glow
     canvas.drawArc(
-      arcRect, _startAngleRad, pct * _sweepAngleRad, false,
+      arcRect,
+      _startAngleRad,
+      pct * _sweepAngleRad,
+      false,
       Paint()
         ..color = color.withValues(alpha: 0.3)
         ..style = PaintingStyle.stroke
@@ -185,7 +188,10 @@ class GaugePainter extends CustomPainter {
 
     // Main value arc
     canvas.drawArc(
-      arcRect, _startAngleRad, pct * _sweepAngleRad, false,
+      arcRect,
+      _startAngleRad,
+      pct * _sweepAngleRad,
+      false,
       Paint()
         ..shader = ui.Gradient.sweep(
           Offset(cx, cy),
@@ -274,7 +280,8 @@ class GaugePainter extends CustomPainter {
     const displayW = 56.0;
     const displayH = 22.0;
     final displayRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(cx, displayY), width: displayW, height: displayH),
+      Rect.fromCenter(
+          center: Offset(cx, displayY), width: displayW, height: displayH),
       const Radius.circular(4),
     );
     canvas.drawRRect(
@@ -327,8 +334,8 @@ class GaugePainter extends CustomPainter {
         align: TextAlign.center);
 
     // === 10. اثر انعکاس شیشه ===
-    final glassRect = Rect.fromCircle(
-        center: Offset(cx - 2, cy - 2), radius: innerR);
+    final glassRect =
+        Rect.fromCircle(center: Offset(cx - 2, cy - 2), radius: innerR);
     canvas.clipPath(Path()..addOval(glassRect));
 
     canvas.drawRect(
@@ -358,362 +365,168 @@ class GaugePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 
-/// ============ ANALOG GAUGE PAINTER (گیج کلاسیک آنالوگ با صفحه روشن) ============
-///
-/// گیج آنالوگ کلاسیک با صفحه کرم روشن، متفاوت از Gauge تیره پروژه:
-/// - صفحه روشن کرم (#F5F0E8) به جای پس‌زمینه تیره
-/// - زاویه شروع ۱۴۰ درجه (به جای ۲۲۵-)
-/// - عقربه قرمز ثابت (نه از primaryColor)
-/// - خطوط مشکی روی صفحه روشن
-/// - کمان رنگ ساده بدون Glow/Sweep
-/// - کمان پس‌زمینه خاکستری برای دید بهتر
-/// - نمایشگر LCD در پایین
-/// - بدون label/unit
+
 class AnalogGaugePainter extends CustomPainter {
   final ScadaWidget widget;
   final double blinkOpacity;
 
   AnalogGaugePainter(this.widget, {this.blinkOpacity = 1.0});
 
-  static const double startAngle = 140 * math.pi / 180;
-  static const double sweepAngle = 260 * math.pi / 180;
-
   @override
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
-    final cy = size.height / 2 + 4;
-    final outerR = math.min(size.width, size.height) / 2 - 2;
-    final innerR = outerR - 14;
-    final scaleR = innerR - 2;
-
+    final cy = size.height / 2;
+    final radius = math.min(cx, cy) * 0.7;
     final alarmColor = _getAlarmColor();
     final primary = colorFromHex(widget.primaryColor);
-    final arcColor = alarmColor ?? primary;
-    final isAlarm = widget.isInAlarm && widget.alarm.enabled;
+    final color = alarmColor ?? primary;
+
+    // Background
+    _drawBackground(canvas, size, widget);
+
+    const startAngle = -225.0;
+    const endAngle = 45.0;
     final v = widget.scaledValue;
-    final pct = _clamp((v - widget.minValue) /
-        (widget.maxValue - widget.minValue == 0
-            ? 1
-            : (widget.maxValue - widget.minValue)));
-    final valueAngle = startAngle + pct * sweepAngle;
+    final pct =
+        _clamp((v - widget.minValue) / (widget.maxValue - widget.minValue));
+    final valueAngle = startAngle + pct * (endAngle - startAngle);
 
-    // === 1. حلقه بیرونی تیره (متالیک تیره) ===
-    final bezelPaint = Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(0, 0),
-        Offset(size.width, size.height),
-        [
-          const Color(0xFF3A3D45),
-          const Color(0xFF1A1C23),
-          const Color(0xFF4A4D55),
-          const Color(0xFF1A1C23),
-        ],
-        [0.0, 0.3, 0.7, 1.0],
-      );
-    canvas.drawCircle(Offset(cx, cy), outerR, bezelPaint);
-
-    // حلقه داخلی (صفحه گیج) -- رنگ کرم روشن
-    canvas.drawCircle(
-      Offset(cx, cy),
-      innerR,
-      Paint()..color = const Color(0xFFF5F0E8),
-    );
-    canvas.drawCircle(
-      Offset(cx, cy),
-      innerR,
-      Paint()
-        ..color = const Color(0xFFC8C2B8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
-
-    // === 2. خطوط درجه‌بندی مشکی ===
-    final tickStartR = innerR - 10;
-    final tickEndR = innerR - 2;
-    final midTickStartR = innerR - 6;
-
-    final tickPaint = Paint()
-      ..color = const Color(0xFF444444)
-      ..strokeWidth = 1.5
+    // Background arc with glow
+    final trackPaint = Paint()
+      ..color = const Color(0xFF283850)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 14
       ..strokeCap = StrokeCap.round;
 
-    final midTickPaint = Paint()
-      ..color = const Color(0xFF222222)
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
-
-    // زون‌های رنگی
-    _drawColorZones(canvas, cx, cy, scaleR, isAlarm);
-
-    // خطوط درجه‌بندی
-    for (var i = 0; i <= 50; i++) {
-      final theta = startAngle + (i / 50) * sweepAngle;
-      final isMain = i % 5 == 0;
-      final start = isMain ? tickStartR - 4 : tickStartR;
-      final end = isMain ? tickEndR : midTickStartR;
-
-      final p1 = Offset(
-        cx + start * math.cos(theta),
-        cy + start * math.sin(theta),
-      );
-      final p2 = Offset(
-        cx + end * math.cos(theta),
-        cy + end * math.sin(theta),
-      );
-      canvas.drawLine(p1, p2, isMain ? midTickPaint : tickPaint);
-    }
-
-    // === 3. اعداد مشکی روی خط‌کش ===
-    for (var i = 0; i <= 10; i++) {
-      final theta = startAngle + (i / 10) * sweepAngle;
-      final labelR = tickStartR - 14;
-      if (labelR <= 0) break;
-      final px = cx + labelR * math.cos(theta);
-      final py = cy + labelR * math.sin(theta);
-
-      final scaledVal =
-          widget.minValue + (i / 10) * (widget.maxValue - widget.minValue);
-      final label = scaledVal.abs() >= 1000
-          ? '${(scaledVal / 1000).toStringAsFixed(0)}k'
-          : (scaledVal == scaledVal.roundToDouble()
-              ? scaledVal.toInt().toString()
-              : scaledVal.toStringAsFixed(1));
-
-      final tp = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: const TextStyle(
-            color: Color(0xFF222222),
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(px - tp.width / 2, py - tp.height / 2));
-    }
-
-    // === 4. کمان پس‌زمینه (خاکستری روشن برای نمایش مسیر) ===
-    final arcRect = Rect.fromCircle(center: Offset(cx, cy), radius: scaleR);
     canvas.drawArc(
-      arcRect, startAngle, sweepAngle, false,
+      Rect.fromCircle(center: Offset(cx, cy), radius: radius),
+      _degToRad(startAngle),
+      _degToRad(endAngle - startAngle),
+      false,
+      trackPaint,
+    );
+
+    // Value arc with gradient and glow
+    final arcRect = Rect.fromCircle(center: Offset(cx, cy), radius: radius);
+
+    // Glow effect
+    final glowPaint = Paint()
+      ..color = color.withValues(alpha: 0.4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 20
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
+
+    canvas.drawArc(arcRect, _degToRad(startAngle),
+        _degToRad(valueAngle - startAngle), false, glowPaint);
+
+    // Main arc with gradient
+    final valuePaint = Paint()
+      ..shader = ui.Gradient.sweep(
+        Offset(cx, cy),
+        [color.withValues(alpha: 0.6), color, color],
+        [0.0, 0.5, 1.0],
+        TileMode.clamp,
+        _degToRad(startAngle),
+        _degToRad(endAngle),
+      )
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 12
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(arcRect, _degToRad(startAngle),
+        _degToRad(valueAngle - startAngle), false, valuePaint);
+
+    // Needle with shadow
+    final needleRad = _degToRad(valueAngle);
+    final nx = cx + (radius - 20) * math.cos(needleRad);
+    final ny = cy + (radius - 20) * math.sin(needleRad);
+
+    // Needle shadow
+    canvas.drawLine(
+      Offset(cx + 2, cy + 2),
+      Offset(nx + 2, ny + 2),
       Paint()
-        ..color = const Color(0xFFDDD8D0)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 8
+        ..color = Colors.black.withValues(alpha: 0.3)
+        ..strokeWidth = 4
         ..strokeCap = StrokeCap.round,
     );
 
-    // کمان مقدار فعال
-    final valuePaint = Paint()
-      ..color = arcColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      arcRect, startAngle, sweepAngle * pct.clamp(0.0, 1.0), false, valuePaint,
-    );
-
-    // === 5. عقربه قرمز ===
-    _drawNeedle(canvas, cx, cy, scaleR, valueAngle);
-
-    // === 6. کاپ مرکزی نقره‌ای ===
-    canvas.drawCircle(
+    // Needle
+    canvas.drawLine(
       Offset(cx, cy),
-      9,
+      Offset(nx, ny),
       Paint()
-        ..shader = ui.Gradient.radial(
-          Offset(cx - 2, cy - 2),
-          10,
-          [
-            const Color(0xFFC0C0C0),
-            const Color(0xFF808080),
-            const Color(0xFF505050),
-          ],
-          [0.0, 0.6, 1.0],
-        ),
-    );
-    canvas.drawCircle(
-      Offset(cx, cy),
-      4,
-      Paint()..color = const Color(0xFFE0E0E0),
+        ..color = color
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round,
     );
 
-    // === 7. نمایشگر دیجیتال LCD ===
-    _drawDigitalDisplay(canvas, cx, cy, innerR, v, isAlarm);
-
-    // === 8. اثر شیشه ===
-    _drawGlassReflection(canvas, cx, cy, innerR);
-  }
-
-  void _drawColorZones(Canvas canvas, double cx, double cy, double r, bool isAlarm) {
-    if (!widget.alarm.enabled ||
-        widget.maxValue == widget.minValue) {
-      return;
-    }
-
-    final hiRatio = ((widget.alarm.highThreshold - widget.minValue) /
-            (widget.maxValue - widget.minValue))
-        .clamp(0.0, 1.0);
-    final loRatio = ((widget.alarm.lowThreshold - widget.minValue) /
-            (widget.maxValue - widget.minValue))
-        .clamp(0.0, 1.0);
-
-    // زون قرمز بالا
-    final hiStart = startAngle + hiRatio * sweepAngle;
-    final hiSweep = (1 - hiRatio) * sweepAngle;
-    if (hiSweep > 0.01) {
-      final alarmPaint = Paint()
-        ..color = const Color(0xFFE74C3C).withValues(alpha: isAlarm ? 0.45 : 0.25)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 10
-        ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(cx, cy), radius: r),
-        hiStart, hiSweep, false, alarmPaint,
-      );
-    }
-
-    // زون آبی پایین
-    final loSweep = loRatio * sweepAngle;
-    if (loSweep > 0.01) {
-      final alarmPaint = Paint()
-        ..color = const Color(0xFF2980B9).withValues(alpha: 0.25)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 10
-        ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(cx, cy), radius: r),
-        startAngle, loSweep, false, alarmPaint,
-      );
-    }
-  }
-
-  void _drawNeedle(Canvas canvas, double cx, double cy, double r, double angle) {
-    final tipR = r - 18;
-    const baseR = -14;
-
-    final tip = Offset(
-      cx + tipR * math.cos(angle),
-      cy + tipR * math.sin(angle),
-    );
-    final base1 = Offset(
-      cx + baseR * math.cos(angle + math.pi / 2.5),
-      cy + baseR * math.sin(angle + math.pi / 2.5),
-    );
-    final base2 = Offset(
-      cx + baseR * math.cos(angle - math.pi / 2.5),
-      cy + baseR * math.sin(angle - math.pi / 2.5),
-    );
-
-    // سایه عقربه
-    final shadowPath = Path()
-      ..moveTo(tip.dx + 2, tip.dy + 2)
-      ..lineTo(base1.dx + 2, base1.dy + 2)
-      ..lineTo(base2.dx + 2, base2.dy + 2)
-      ..close();
-    canvas.drawPath(
-      shadowPath,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.3)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-    );
-
-    // بدنه عقربه قرمز
-    final needlePath = Path()
-      ..moveTo(tip.dx, tip.dy)
-      ..lineTo(base1.dx, base1.dy)
-      ..lineTo(base2.dx, base2.dy)
-      ..close();
-    canvas.drawPath(
-      needlePath,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(cx, cy - 20),
-          Offset(cx, cy + 20),
-          [
-            const Color(0xFFE74C3C).withValues(alpha: 0.9),
-            const Color(0xFFC0392B),
-          ],
-        ),
-    );
-  }
-
-  void _drawDigitalDisplay(Canvas canvas, double cx, double cy, double innerR, double value, bool isAlarm) {
-    final displayY = cy + innerR * 0.65;
-    const displayW = 56.0;
-    const displayH = 22.0;
-    final displayRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(cx, displayY),
-        width: displayW,
-        height: displayH,
-      ),
-      const Radius.circular(4),
-    );
-
-    // بدنه LCD
-    canvas.drawRRect(
-      displayRect,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(0, 0),
-          const Offset(0, 22),
-          [
-            const Color(0xFF0A0E14),
-            const Color(0xFF141820),
-          ],
-        ),
-    );
-
-    // حاشیه LCD
-    canvas.drawRRect(
-      displayRect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = const Color(0xFF2A2E38),
-    );
-
-    // متن LCD
-    final displayText = value.toStringAsFixed(1);
-    final tp = TextPainter(
-      text: TextSpan(
-        text: displayText,
-        style: TextStyle(
-          color: isAlarm ? const Color(0xFFE74C3C) : const Color(0xFF4CAF50),
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          fontFamily: 'monospace',
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(
-      canvas,
-      Offset(cx - tp.width / 2, displayY - tp.height / 2),
-    );
-  }
-
-  void _drawGlassReflection(Canvas canvas, double cx, double cy, double r) {
-    final glassRect = Rect.fromCircle(center: Offset(cx, cy), radius: r);
-    canvas.clipPath(
-      Path()..addOval(glassRect),
-    );
-
-    final reflectionPaint = Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(0, 0),
-        Offset(r * 2, r * 2),
+    // Center dot with gradient
+    final centerGradient = Paint()
+      ..shader = ui.Gradient.radial(
+        Offset(cx - 2, cy - 2),
+        10,
         [
-          Colors.white.withValues(alpha: 0.15),
-          Colors.transparent,
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.04),
+          Colors.white.withValues(alpha: 0.3),
+          color,
+          color.withValues(alpha: 0.8)
         ],
-        [0.0, 0.3, 0.7, 1.0],
+        [0.0, 0.3, 1.0],
       );
-    canvas.drawRect(glassRect, reflectionPaint);
+    canvas.drawCircle(Offset(cx, cy), 8, centerGradient);
+
+    // Highlight on center
+    canvas.drawCircle(
+      Offset(cx - 2, cy - 2),
+      3,
+      Paint()..color = Colors.white.withValues(alpha: 0.5),
+    );
+
+    // Value text with shadow
+    _drawTextWithShadow(canvas, cx, cy + 28, v.toStringAsFixed(1),
+        size.width > 120 ? 20 : 16, color,
+        weight: FontWeight.bold);
+
+    // Unit
+    if (widget.unit.isNotEmpty) {
+      _drawText(canvas, cx, cy + 46, widget.unit, 12,
+          colorFromHex(widget.textColor).withValues(alpha: 0.7),
+          align: TextAlign.center);
+    }
+
+    // Label with glass effect
+    final labelBg = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+          center: Offset(cx, size.height - 16),
+          width: size.width - 20,
+          height: 20),
+      const Radius.circular(10),
+    );
+    canvas.drawRRect(
+        labelBg, Paint()..color = Colors.black.withValues(alpha: 0.2));
+    _drawText(canvas, cx, size.height - 12, widget.label, 10,
+        colorFromHex(widget.textColor).withValues(alpha: 0.8),
+        align: TextAlign.center);
+
+    // Scale marks
+    for (int i = 0; i <= 10; i++) {
+      final angle = startAngle + (endAngle - startAngle) * (i / 10);
+      final rad = _degToRad(angle);
+      final innerR = radius - 22;
+      final outerR = radius - 16;
+      final x1 = cx + innerR * math.cos(rad);
+      final y1 = cy + innerR * math.sin(rad);
+      final x2 = cx + outerR * math.cos(rad);
+      final y2 = cy + outerR * math.sin(rad);
+      canvas.drawLine(
+        Offset(x1, y1),
+        Offset(x2, y2),
+        Paint()
+          ..color = Colors.white.withValues(alpha: i % 5 == 0 ? 0.6 : 0.3)
+          ..strokeWidth = i % 5 == 0 ? 2 : 1,
+      );
+    }
   }
 
   Color? _getAlarmColor() {
@@ -725,6 +538,9 @@ class AnalogGaugePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
+
+double _degToRad(double deg) => deg * math.pi / 180;
+
 /// ============ VERTICAL TANK PAINTER (با افکت 3D) ============
 class VerticalTankPainter extends CustomPainter {
   final ScadaWidget widget;
@@ -4072,7 +3888,6 @@ class AnimatedPathPainter extends CustomPainter {
 
 // =================== HELPER FUNCTIONS ===================
 double _clamp(double v) => v.clamp(0.0, 1.0);
-double _degToRad(double deg) => deg * math.pi / 180;
 
 /// رسم پس‌زمینه مشترک با پشتیبانی از شفافیت و بدون فریم
 void _drawBackground(Canvas canvas, Size size, ScadaWidget widget) {
@@ -4281,7 +4096,8 @@ class SingleSegmentBarPainter extends CustomPainter {
     for (int i = n - 1; i >= 0; i--) {
       final segY = by + barH - (i + 1) * segH - i * gap;
       final segRect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(bx + 3, segY, barW - 6, segH), const Radius.circular(3));
+          Rect.fromLTWH(bx + 3, segY, barW - 6, segH),
+          const Radius.circular(3));
       final isLit = i < lit;
       final t = (i + 0.5) / n;
 
@@ -4322,8 +4138,7 @@ class SingleSegmentBarPainter extends CustomPainter {
             Paint()..color = Colors.white.withValues(alpha: 0.2));
       } else {
         // Unlit segment — visible outline so it's not invisible
-        canvas.drawRRect(segRect,
-            Paint()..color = const Color(0xFF1E293B));
+        canvas.drawRRect(segRect, Paint()..color = const Color(0xFF1E293B));
         canvas.drawRRect(
             segRect,
             Paint()
@@ -4380,7 +4195,8 @@ class SingleSegmentBarPainter extends CustomPainter {
     for (int i = 0; i < n; i++) {
       final segX = bx + i * (segW + gap);
       final segRect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(segX, by + 3, segW, barH - 6), const Radius.circular(3));
+          Rect.fromLTWH(segX, by + 3, segW, barH - 6),
+          const Radius.circular(3));
       final isLit = i < lit;
       final t = (i + 0.5) / n;
 
@@ -4421,8 +4237,7 @@ class SingleSegmentBarPainter extends CustomPainter {
             Paint()..color = Colors.white.withValues(alpha: 0.2));
       } else {
         // Unlit — visible outline
-        canvas.drawRRect(segRect,
-            Paint()..color = const Color(0xFF1E293B));
+        canvas.drawRRect(segRect, Paint()..color = const Color(0xFF1E293B));
         canvas.drawRRect(
             segRect,
             Paint()
@@ -4478,7 +4293,7 @@ class BatchSegmentBarPainter extends CustomPainter {
       ];
     }
 
-    const int segCount = 10;                // ← 10 سگمنت دقيقاً مثل SingleSegmentBar
+    const int segCount = 10; // ← 10 سگمنت دقيقاً مثل SingleSegmentBar
     const double barGap = 6.0;
     final int barCount = items.length.clamp(1, 8);
     final double totalBarGap = barGap * (barCount - 1);
@@ -4487,19 +4302,16 @@ class BatchSegmentBarPainter extends CustomPainter {
     final double trackH = size.height - 32;
 
     // محاسبه ابعاد هر نوار بر اساس جهت
-    final double barW = isVertical
-        ? (trackW - totalBarGap) / barCount
-        : trackW;
-    final double barH = isVertical
-        ? trackH
-        : (trackH - totalBarGap) / barCount;
+    final double barW = isVertical ? (trackW - totalBarGap) / barCount : trackW;
+    final double barH = isVertical ? trackH : (trackH - totalBarGap) / barCount;
 
     if (barW < 6 || barH < 20) return;
 
     for (int i = 0; i < barCount; i++) {
       final item = items[i];
       final double val = (item['value'] as num?)?.toDouble() ?? widget.value;
-      final double pct = _clamp((val - widget.zero) / (widget.span > 0 ? widget.span : 100));
+      final double pct =
+          _clamp((val - widget.zero) / (widget.span > 0 ? widget.span : 100));
       final int lit = (pct * segCount).round().clamp(0, segCount);
 
       final double bx = isVertical ? 16.0 + i * (barW + barGap) : 16.0;
@@ -4542,7 +4354,8 @@ class BatchSegmentBarPainter extends CustomPainter {
         if (isVertical) {
           // عمودی: از پایین به بالا
           final double segX = bx + 2;
-          final double segY = by + 2 + (barH - 4) - (s + 1) * segSize - s * segGap;
+          final double segY =
+              by + 2 + (barH - 4) - (s + 1) * segSize - s * segGap;
           final segRect = RRect.fromRectAndRadius(
               Rect.fromLTWH(segX, segY, barW - 4, segSize),
               const Radius.circular(2));
@@ -4576,8 +4389,7 @@ class BatchSegmentBarPainter extends CustomPainter {
             }
           } else {
             // Unlit
-            canvas.drawRRect(segRect,
-                Paint()..color = const Color(0xFF1E293B));
+            canvas.drawRRect(segRect, Paint()..color = const Color(0xFF1E293B));
             canvas.drawRRect(
                 segRect,
                 Paint()
@@ -4612,14 +4424,13 @@ class BatchSegmentBarPainter extends CustomPainter {
             if (segSize > 4) {
               canvas.drawRRect(
                   RRect.fromRectAndRadius(
-                      Rect.fromLTWH(segX + 1, segY + 2,
-                          segSize * 0.3, (barH - 8).clamp(2.0, barH - 8)),
+                      Rect.fromLTWH(segX + 1, segY + 2, segSize * 0.3,
+                          (barH - 8).clamp(2.0, barH - 8)),
                       const Radius.circular(1.5)),
                   Paint()..color = Colors.white.withValues(alpha: 0.15));
             }
           } else {
-            canvas.drawRRect(segRect,
-                Paint()..color = const Color(0xFF1E293B));
+            canvas.drawRRect(segRect, Paint()..color = const Color(0xFF1E293B));
             canvas.drawRRect(
                 segRect,
                 Paint()
@@ -4656,8 +4467,8 @@ class BatchSegmentBarPainter extends CustomPainter {
                   width: pillW,
                   height: pillH),
               Radius.circular(pillH / 3));
-          canvas.drawRRect(pillRect,
-              Paint()..color = Colors.black.withValues(alpha: 0.45));
+          canvas.drawRRect(
+              pillRect, Paint()..color = Colors.black.withValues(alpha: 0.45));
           canvas.drawRRect(
               pillRect,
               Paint()
@@ -4665,9 +4476,7 @@ class BatchSegmentBarPainter extends CustomPainter {
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = 0.5);
           _drawTextWithShadow(canvas, bx + barW / 2, by + barH / 2 + 2,
-              displayVal.toStringAsFixed(1),
-              textSize,
-              Colors.white,
+              displayVal.toStringAsFixed(1), textSize, Colors.white,
               weight: FontWeight.bold);
         }
         // تگ پایین track (فقط اگر با عنوان متفاوت باشد)
@@ -4679,7 +4488,10 @@ class BatchSegmentBarPainter extends CustomPainter {
       } else {
         // مقدار وسط سگمنت‌های افقی
         if (barW > 30) {
-          _drawTextWithShadow(canvas, bx + barW / 2, by + barH / 2 + 2,
+          _drawTextWithShadow(
+              canvas,
+              bx + barW / 2,
+              by + barH / 2 + 2,
               displayVal.toStringAsFixed(1),
               (barH / 2.5).clamp(8.0, 16.0),
               Colors.white,
@@ -4726,11 +4538,15 @@ class SingleIndicatorBarPainter extends CustomPainter {
     final cy = size.height / 2;
     final useFixedThickness = widget.barThickness > 0;
     final barW = isVertical
-        ? (useFixedThickness ? widget.barThickness : math.max(10.0, (size.width - 20) * 0.25))
+        ? (useFixedThickness
+            ? widget.barThickness
+            : math.max(10.0, (size.width - 20) * 0.25))
         : size.width - 60;
     final barH = isVertical
         ? size.height - 50
-        : (useFixedThickness ? widget.barThickness : math.max(10.0, size.height * 0.25));
+        : (useFixedThickness
+            ? widget.barThickness
+            : math.max(10.0, size.height * 0.25));
     final bx = cx - barW / 2;
     final by = isVertical ? 14.0 : cy - barH / 2;
 
@@ -4835,7 +4651,8 @@ class BatchIndicatorBarPainter extends CustomPainter {
     for (int i = 0; i < barCount; i++) {
       final item = items[i];
       final val = (item['value'] as num?)?.toDouble() ?? widget.value;
-      final pct = _clamp((val - widget.zero) / (widget.span > 0 ? widget.span : 100));
+      final pct =
+          _clamp((val - widget.zero) / (widget.span > 0 ? widget.span : 100));
       final y = 14.0 + i * (barH + gap);
 
       final track = RRect.fromRectAndRadius(
@@ -4869,8 +4686,8 @@ class BatchIndicatorBarPainter extends CustomPainter {
         canvas.drawRRect(
             fillRect,
             Paint()
-              ..shader = ui.Gradient.linear(
-                  Offset(20, y), Offset(20 + barW, y), [
+              ..shader =
+                  ui.Gradient.linear(Offset(20, y), Offset(20 + barW, y), [
                 segColor.withValues(alpha: 0.5),
                 segColor,
               ]));
@@ -4902,16 +4719,18 @@ class BatchIndicatorBarPainter extends CustomPainter {
       // مقدار وسط بار (با پس‌زمینه)
       if (barH > 22) {
         final textSize = (barH / 2.5).clamp(8.0, barH * 0.7);
-        final pillH = ((textSize + 6).clamp(12.0, math.max(12.0, barH - 2)) as double);
-        final pillW = ((barW * 0.25).clamp(20.0, math.max(20.0, barW * 0.35)) as double);
+        final pillH =
+            ((textSize + 6).clamp(12.0, math.max(12.0, barH - 2)) as double);
+        final pillW =
+            ((barW * 0.25).clamp(20.0, math.max(20.0, barW * 0.35)) as double);
         final pillRect = RRect.fromRectAndRadius(
             Rect.fromCenter(
                 center: Offset(20 + barW * 0.6, y + barH / 2),
                 width: pillW,
                 height: pillH),
             Radius.circular(pillH / 3));
-        canvas.drawRRect(pillRect,
-            Paint()..color = Colors.black.withValues(alpha: 0.5));
+        canvas.drawRRect(
+            pillRect, Paint()..color = Colors.black.withValues(alpha: 0.5));
         canvas.drawRRect(
             pillRect,
             Paint()
@@ -4919,8 +4738,7 @@ class BatchIndicatorBarPainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = 0.5);
         _drawTextWithShadow(canvas, 20 + barW * 0.6, y + barH / 2 + 1,
-            itemVal.toStringAsFixed(1),
-            textSize, Colors.white,
+            itemVal.toStringAsFixed(1), textSize, Colors.white,
             weight: FontWeight.bold);
       }
 
@@ -5312,16 +5130,18 @@ class MultiStateLedPainter extends CustomPainter {
       _drawBackground(canvas, size, widget);
       canvas.drawCircle(Offset(cx, cy), r + 6,
           Paint()..color = const Color(0xFF475569).withValues(alpha: 0.3));
-      canvas.drawCircle(Offset(cx, cy), r,
-          Paint()..color = const Color(0xFF334155));
       canvas.drawCircle(
-          Offset(cx, cy), r,
+          Offset(cx, cy), r, Paint()..color = const Color(0xFF334155));
+      canvas.drawCircle(
+          Offset(cx, cy),
+          r,
           Paint()
             ..color = const Color(0xFF64748B).withValues(alpha: 0.5)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5);
-      _drawTextWithShadow(canvas, cx, cy + r + 16, 'No States', 10,
-          const Color(0xFF64748B), weight: FontWeight.bold);
+      _drawTextWithShadow(
+          canvas, cx, cy + r + 16, 'No States', 10, const Color(0xFF64748B),
+          weight: FontWeight.bold);
       _drawText(canvas, cx, size.height - 8, widget.label, 9,
           colorFromHex(widget.textColor).withValues(alpha: 0.6),
           align: TextAlign.center);
@@ -5334,9 +5154,8 @@ class MultiStateLedPainter extends CustomPainter {
         widget.states.containsKey(widget.currentState)) {
       currentState = widget.states[widget.currentState]!;
     } else {
-      final stateIndex = (widget.scaledValue)
-          .round()
-          .clamp(0, statesList.length - 1);
+      final stateIndex =
+          (widget.scaledValue).round().clamp(0, statesList.length - 1);
       if (stateIndex >= 0 && stateIndex < statesList.length) {
         currentState = statesList[stateIndex];
       }
@@ -5366,9 +5185,10 @@ class MultiStateLedPainter extends CustomPainter {
         Offset(cx, cy),
         r,
         Paint()
-          ..shader = ui.Gradient.radial(
-              Offset(cx - r * 0.2, cy - r * 0.2), r,
-              [color.withValues(alpha: 0.9 * opacity), color.withValues(alpha: opacity)]));
+          ..shader = ui.Gradient.radial(Offset(cx - r * 0.2, cy - r * 0.2), r, [
+            color.withValues(alpha: 0.9 * opacity),
+            color.withValues(alpha: opacity)
+          ]));
 
     // Inner highlight
     canvas.drawCircle(Offset(cx - r * 0.15, cy - r * 0.15), r * 0.35,
@@ -5384,12 +5204,18 @@ class MultiStateLedPainter extends CustomPainter {
           ..strokeWidth = 2);
 
     // State label (با اثر چشمک)
-    _drawTextWithShadow(canvas, cx, cy + r + 16, label, 11,
-        color.withValues(alpha: opacity), weight: FontWeight.bold);
+    _drawTextWithShadow(
+        canvas, cx, cy + r + 16, label, 11, color.withValues(alpha: opacity),
+        weight: FontWeight.bold);
     // Tag hint below state label
     if (currentState?.tagId != null && currentState!.tagId!.isNotEmpty) {
-      _drawText(canvas, cx, cy + r + 27, '📡 ${currentState.tagId!.split('.').last}',
-          6, Colors.white.withValues(alpha: 0.4 * opacity),
+      _drawText(
+          canvas,
+          cx,
+          cy + r + 27,
+          '📡 ${currentState.tagId!.split('.').last}',
+          6,
+          Colors.white.withValues(alpha: 0.4 * opacity),
           align: TextAlign.center);
     }
     _drawText(canvas, cx, size.height - 8, widget.label, 9,
@@ -5420,16 +5246,18 @@ class ImageStateLedPainter extends CustomPainter {
       _drawBackground(canvas, size, widget);
       canvas.drawCircle(Offset(cx, cy), r + 6,
           Paint()..color = const Color(0xFF475569).withValues(alpha: 0.3));
-      canvas.drawCircle(Offset(cx, cy), r,
-          Paint()..color = const Color(0xFF334155));
       canvas.drawCircle(
-          Offset(cx, cy), r,
+          Offset(cx, cy), r, Paint()..color = const Color(0xFF334155));
+      canvas.drawCircle(
+          Offset(cx, cy),
+          r,
           Paint()
             ..color = const Color(0xFF64748B).withValues(alpha: 0.5)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5);
-      _drawTextWithShadow(canvas, cx, cy + r + 16, 'No States', 10,
-          const Color(0xFF64748B), weight: FontWeight.bold);
+      _drawTextWithShadow(
+          canvas, cx, cy + r + 16, 'No States', 10, const Color(0xFF64748B),
+          weight: FontWeight.bold);
       _drawText(canvas, cx, size.height - 8, widget.label, 9,
           colorFromHex(widget.textColor).withValues(alpha: 0.6),
           align: TextAlign.center);
@@ -5442,9 +5270,8 @@ class ImageStateLedPainter extends CustomPainter {
         widget.states.containsKey(widget.currentState)) {
       currentState = widget.states[widget.currentState]!;
     } else {
-      final stateIndex = (widget.scaledValue)
-          .round()
-          .clamp(0, statesList.length - 1);
+      final stateIndex =
+          (widget.scaledValue).round().clamp(0, statesList.length - 1);
       if (stateIndex >= 0 && stateIndex < statesList.length) {
         currentState = statesList[stateIndex];
       }
@@ -5453,7 +5280,8 @@ class ImageStateLedPainter extends CustomPainter {
     final label = currentState?.label ?? 'Unknown';
     final colorHex = currentState?.color ?? '#94A3B8';
     final color = colorFromHex(colorHex);
-    final hasImage = currentState?.imageUrl != null && currentState!.imageUrl.isNotEmpty;
+    final hasImage =
+        currentState?.imageUrl != null && currentState!.imageUrl.isNotEmpty;
 
     // آیا این state باید چشمک بزند؟
     final shouldBlink = currentState?.blink == true;
@@ -5477,14 +5305,18 @@ class ImageStateLedPainter extends CustomPainter {
         Offset(cx, cy),
         r,
         Paint()
-          ..shader = ui.Gradient.radial(
-              Offset(cx - r * 0.2, cy - r * 0.2), r,
-              [color.withValues(alpha: 0.9 * effectiveOpacity * circleOpacity),
-               color.withValues(alpha: effectiveOpacity * circleOpacity)]));
+          ..shader = ui.Gradient.radial(Offset(cx - r * 0.2, cy - r * 0.2), r, [
+            color.withValues(alpha: 0.9 * effectiveOpacity * circleOpacity),
+            color.withValues(alpha: effectiveOpacity * circleOpacity)
+          ]));
 
     // Inner highlight
-    canvas.drawCircle(Offset(cx - r * 0.15, cy - r * 0.15), r * 0.35,
-        Paint()..color = Colors.white.withValues(alpha: 0.25 * effectiveOpacity * circleOpacity));
+    canvas.drawCircle(
+        Offset(cx - r * 0.15, cy - r * 0.15),
+        r * 0.35,
+        Paint()
+          ..color = Colors.white
+              .withValues(alpha: 0.25 * effectiveOpacity * circleOpacity));
 
     // Border ring (همیشه رسم شود)
     canvas.drawCircle(
@@ -5497,12 +5329,18 @@ class ImageStateLedPainter extends CustomPainter {
 
     // State label (بالاتر از تصویر)
     _drawTextWithShadow(canvas, cx, cy + r + 16, label, 11,
-        color.withValues(alpha: effectiveOpacity), weight: FontWeight.bold);
+        color.withValues(alpha: effectiveOpacity),
+        weight: FontWeight.bold);
 
     // Tag hint
     if (currentState?.tagId != null && currentState!.tagId!.isNotEmpty) {
-      _drawText(canvas, cx, cy + r + 27, '📡 ${currentState.tagId!.split('.').last}',
-          8, Colors.white.withValues(alpha: 0.6 * effectiveOpacity),
+      _drawText(
+          canvas,
+          cx,
+          cy + r + 27,
+          '📡 ${currentState.tagId!.split('.').last}',
+          8,
+          Colors.white.withValues(alpha: 0.6 * effectiveOpacity),
           align: TextAlign.center);
     }
 
@@ -5541,7 +5379,8 @@ class CylinderPainter extends CustomPainter {
 
     // Body
     final bodyRect = Rect.fromLTWH(cx - tankW / 2, topY, tankW, tankH);
-    canvas.drawRRect(RRect.fromRectAndRadius(bodyRect, const Radius.circular(0)),
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(bodyRect, const Radius.circular(0)),
         Paint()..color = const Color(0xFF1E293B));
     canvas.drawRRect(
         RRect.fromRectAndRadius(bodyRect, const Radius.circular(0)),
@@ -5648,7 +5487,8 @@ class SiloHopperPainter extends CustomPainter {
     final siloH = size.height * 0.4;
     const topY = 16.0;
     final bodyRect = Rect.fromLTWH(cx - siloW / 2, topY, siloW, siloH);
-    canvas.drawRRect(RRect.fromRectAndRadius(bodyRect, const Radius.circular(4)),
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(bodyRect, const Radius.circular(4)),
         Paint()..color = const Color(0xFF1E293B));
     canvas.drawRRect(
         RRect.fromRectAndRadius(bodyRect, const Radius.circular(4)),
@@ -5881,7 +5721,8 @@ class HorizontalThermometerPainter extends CustomPainter {
           canvas,
           mx,
           tubeY + tubeH + 10,
-          (l * (widget.maxValue - widget.minValue) + widget.minValue).toStringAsFixed(0),
+          (l * (widget.maxValue - widget.minValue) + widget.minValue)
+              .toStringAsFixed(0),
           7,
           Colors.white.withValues(alpha: 0.35),
           align: TextAlign.center);
