@@ -195,6 +195,7 @@ class _CalendarDatePickerState extends State<PersianCalendarDatePicker> {
       final String semanticLabelSuffix = isToday
           ? ', ${_localizations.currentDateLabel}'
           : '';
+      // ignore: deprecated_member_use
       SemanticsService.announce(
         '${_localizations.formatFullDate(_selectedDate!.toDateTime())}$semanticLabelSuffix',
         _textDirection,
@@ -219,17 +220,9 @@ class _CalendarDatePickerState extends State<PersianCalendarDatePicker> {
     _vibrate();
     setState(() {
       _mode = mode;
-      if (_selectedDate case final Jalali selected) {
-        final String message = switch (mode) {
-          PersianDatePickerMode.day => _localizations.formatMonthYear(
-            selected.toDateTime(),
-          ),
-          PersianDatePickerMode.year => _localizations.formatYear(
-            selected.toDateTime(),
-          ),
-        };
-        SemanticsService.announce(message, _textDirection);
-      }
+      // if (_selectedDate case final Jalali selected) {
+      //   // SemanticsService.announce(message, _textDirection);
+      // }
     });
   }
 
@@ -286,6 +279,7 @@ class _CalendarDatePickerState extends State<PersianCalendarDatePicker> {
           final String semanticLabelSuffix = isToday
               ? ', ${_localizations.currentDateLabel}'
               : '';
+          // ignore: deprecated_member_use
           SemanticsService.announce(
             '${_localizations.selectedDateLabel} ${_localizations.formatFullDate(_selectedDate!.toDateTime())}$semanticLabelSuffix',
             _textDirection,
@@ -548,7 +542,7 @@ class _MonthPickerState extends State<_MonthPicker> {
   late Jalali _currentMonth;
   late PageController _pageController;
   late MaterialLocalizations _localizations;
-  late TextDirection _textDirection;
+  // late TextDirection _textDirection;
   Map<ShortcutActivator, Intent>? _shortcutMap;
   Map<Type, Action<Intent>>? _actionMap;
   late FocusNode _dayGridFocus;
@@ -593,7 +587,7 @@ class _MonthPickerState extends State<_MonthPicker> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _localizations = MaterialLocalizations.of(context);
-    _textDirection = Directionality.of(context);
+    // _textDirection = Directionality.of(context);
   }
 
   @override
@@ -624,10 +618,10 @@ class _MonthPickerState extends State<_MonthPicker> {
           // the same day of the month.
           _focusedDay = _focusableDayForMonth(_currentMonth, _focusedDay!.day);
         }
-        SemanticsService.announce(
-          _localizations.formatMonthYear(_currentMonth.toDateTime()),
-          _textDirection,
-        );
+        // SemanticsService.announce(
+        //   _localizations.formatMonthYear(_currentMonth.toDateTime()),
+        //   _textDirection,
+        // );
       }
     });
   }

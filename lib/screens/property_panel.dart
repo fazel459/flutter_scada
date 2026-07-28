@@ -1287,12 +1287,14 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
         width: 350, height: 400,
         child: tags.isEmpty
             ? const Center(child: Text('No tags found', style: TextStyle(color: Color(0xFF64748B))))
-            : ListView.builder(
-                itemCount: tags.length,
-                itemBuilder: (_, i) {
-                  final t = tags[i];
-                  final selected = w.boundTagId == t['name'];
-                  return ListTile(
+            : Material(
+                color: Colors.transparent,
+                child: ListView.builder(
+                  itemCount: tags.length,
+                  itemBuilder: (_, i) {
+                    final t = tags[i];
+                    final selected = w.boundTagId == t['name'];
+                    return ListTile(
                     dense: true,
                     selected: selected,
                     selectedTileColor: Colors.blue.withValues(alpha: 0.1),
@@ -1313,6 +1315,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
                     },
                   );
                 },
+              ),
               ),
       ),
       actions: [
@@ -1430,7 +1433,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
                 Expanded(
                   child: tags.isEmpty
                       ? const Center(child: Text('No tags', style: TextStyle(color: Color(0xFF64748B))))
-                      : ListView.builder(
+                      : Material(color: Colors.transparent, child: ListView.builder(
                           itemCount: tags.length,
                           itemBuilder: (_, i) {
                             final t = tags[i];
@@ -1468,7 +1471,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
                               },
                             );
                           },
-                        ),
+                        )),
                 ),
               ],
             ),
@@ -1887,7 +1890,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
               Expanded(
                 child: tags.isEmpty
                     ? const Center(child: Text('No tags', style: TextStyle(color: Color(0xFF64748B))))
-                    : ListView.builder(
+                    : Material(color: Colors.transparent, child: ListView.builder(
                         itemCount: tags.length,
                         itemBuilder: (_, i) {
                           final t = tags[i];
@@ -1910,7 +1913,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
                             },
                           );
                         },
-                      ),
+                      )),
               ),
             ],
           ),
@@ -1932,7 +1935,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
           width: 300, height: 400,
           child: tags.isEmpty
               ? const Center(child: Text('No tags', style: TextStyle(color: Color(0xFF64748B))))
-              : ListView.builder(
+              : Material(color: Colors.transparent, child: ListView.builder(
                   itemCount: tags.length,
                   itemBuilder: (_, i) {
                     final t = tags[i];
@@ -1955,7 +1958,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
                       },
                     );
                   },
-                ),
+                )),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -1981,7 +1984,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
         width: 350, height: 300,
         child: pages.isEmpty
             ? const Center(child: Text('No pages found', style: TextStyle(color: Color(0xFF64748B))))
-            : ListView.builder(
+            : Material(color: Colors.transparent, child: ListView.builder(
                 itemCount: pages.length,
                 itemBuilder: (_, i) {
                   final p = pages[i];
@@ -1998,7 +2001,7 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
                     },
                   );
                 },
-              ),
+              )),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),

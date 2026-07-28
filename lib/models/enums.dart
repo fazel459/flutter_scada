@@ -56,6 +56,11 @@ enum WidgetType {
   siloHopper,          // سیلو/هوپر (تانک قیفی)
   pieChart,            // نمودار دایره‌ای
   horizontalThermo,    // دماسنج افقی
+  animatedTank,        // مخزن با انیمیشن سطح مایع
+  stackLight,          // چراغ سیگنال ردیفی
+  alarmBanner,         // بنر آلارم
+  radialGauge,         // گیج دایره‌ای
+  angularGauge,        // گیج زاویه‌ای
 }
 
 enum ProtocolType {
@@ -195,6 +200,16 @@ extension WidgetTypeExtension on WidgetType {
         return 'Pie Chart';
       case WidgetType.horizontalThermo:
         return 'Thermometer H';
+      case WidgetType.animatedTank:
+        return 'Animated Tank';
+      case WidgetType.stackLight:
+        return 'Stack Light';
+      case WidgetType.alarmBanner:
+        return 'Alarm Banner';
+      case WidgetType.radialGauge:
+        return 'Radial Gauge';
+      case WidgetType.angularGauge:
+        return 'Angular Gauge';
     }
   }
 
@@ -319,6 +334,16 @@ extension WidgetTypeExtension on WidgetType {
         return '🥧';
       case WidgetType.horizontalThermo:
         return '🌡️';
+      case WidgetType.animatedTank:
+        return '🏗️';
+      case WidgetType.stackLight:
+        return '🚦';
+      case WidgetType.alarmBanner:
+        return '🔔';
+      case WidgetType.radialGauge:
+        return '⭕';
+      case WidgetType.angularGauge:
+        return '📐';
     }
   }
 }

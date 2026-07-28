@@ -74,10 +74,10 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                 ? const Center(child: CircularProgressIndicator())
                 : state.users.isEmpty
                     ? Center(child: Text('No users found', style: TextStyle(color: textColor.withValues(alpha: 0.4))))
-                    : ListView.builder(
+                    : Material(color: Colors.transparent, child: ListView.builder(
                         itemCount: _filtered(state.users).length,
                         itemBuilder: (ctx, i) => _userTile(_filtered(state.users)[i], panelBg, textColor, accentColor),
-                      ),
+                      )),
           ),
         ],
       ),

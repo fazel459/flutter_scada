@@ -167,7 +167,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     _buildTextField(_displayNameController, 'Display Name (optional)', Icons.badge),
                     const SizedBox(height: 12),
                   ],
-                  _buildTextField(_passwordController, 'Password', Icons.lock, obscure: true),
+                  _buildTextField(_passwordController, 'Password', Icons.lock, obscure: true, onSubmitted: _submit),
                   const SizedBox(height: 16),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -198,11 +198,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Widget _buildTextField(TextEditingController controller, String label, IconData icon,
-      {bool obscure = false}) {
+      {bool obscure = false, VoidCallback? onSubmitted}) {
     return TextField(
       controller: controller,
       obscureText: obscure,
       style: const TextStyle(color: Colors.white),
+      onSubmitted: onSubmitted != null ? (_) => onSubmitted() : null,
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.6)),

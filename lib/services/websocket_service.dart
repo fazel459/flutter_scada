@@ -33,10 +33,11 @@ class WebSocketService {
   bool _isConnected = false;
   bool _isConnecting = false;
   Timer? _reconnectTimer;
-  Timer? _heartbeatTimer;
+ Timer? _heartbeatTimer;
   int _reconnectAttempts = 0;
   static const int _maxReconnectAttempts = 10;
-  static const Duration _reconnectDelay = Duration(seconds: 3);
+  static const Duration _baseReconnectDelay = Duration(seconds: 1);
+  static const Duration _maxReconnectDelay = Duration(seconds: 30);
   static const Duration _heartbeatInterval = Duration(seconds: 30);
 
   // Callbacks
@@ -270,7 +271,7 @@ class WebSocketService {
     _scheduleReconnect();
   }
 
-  /// Schedule reconnection
+  /// Schedule reconnection with exponential backoff
   void _scheduleReconnect() {
     if (_reconnectAttempts >= _maxReconnectAttempts) {
       debugPrint('❌ Max reconnect attempts reached');
@@ -279,9 +280,12 @@ class WebSocketService {
     }
 
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(_reconnectDelay, () {
+    final delayMs = (_baseReconnectDelay.inMilliseconds * (1 << _reconnectAttempts))
+        .clamp(_baseReconnectDelay.inMilliseconds, _maxReconnectDelay.inMilliseconds);
+    final delay = Duration(milliseconds: delayMs);
+    _reconnectTimer = Timer(delay, () {
       _reconnectAttempts++;
-      debugPrint('🔄 Reconnecting (attempt $_reconnectAttempts/$_maxReconnectAttempts)...');
+      debugPrint('🔄 Reconnecting (attempt $_reconnectAttempts/$_maxReconnectAttempts, delay ${delay.inSeconds}s)...');
       connect(token: _token);
     });
   }

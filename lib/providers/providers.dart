@@ -293,14 +293,24 @@ class PagesNotifier extends StateNotifier<PagesState> {
   }
 
   Future<String> createPage(String title) async {
-    final id = await _api.createPage({'title': title});
-    await loadPages();
-    return id;
+    try {
+      final id = await _api.createPage({'title': title});
+      await loadPages();
+      return id;
+    } catch (e) {
+      state = state.copyWith(error: 'Failed to create page: $e');
+      rethrow;
+    }
   }
 
   Future<void> deletePage(String id) async {
-    await _api.deletePage(id);
-    await loadPages();
+    try {
+      await _api.deletePage(id);
+      await loadPages();
+    } catch (e) {
+      state = state.copyWith(error: 'Failed to delete page: $e');
+      rethrow;
+    }
   }
 }
 
@@ -593,6 +603,7 @@ class AlarmState {
 class AlarmNotifier extends StateNotifier<AlarmState> {
   final ApiService _api;
   final List<AlarmLog> _localAlarms = [];
+  static const int _maxLocalAlarms = 200;
 
   AlarmNotifier(this._api) : super(const AlarmState());
 
@@ -609,7 +620,10 @@ class AlarmNotifier extends StateNotifier<AlarmState> {
 
   void addLocalAlarm(AlarmLog alarm) {
     _localAlarms.insert(0, alarm);
-    state = state.copyWith(alarms: [..._localAlarms, ...state.alarms]);
+    if (_localAlarms.length > _maxLocalAlarms) {
+      _localAlarms.removeRange(_maxLocalAlarms, _localAlarms.length);
+    }
+    state = state.copyWith(alarms: [..._localAlarms, ...state.alarms.where((a) => !_localAlarms.contains(a))]);
   }
 
   Future<void> acknowledgeAlarm(int alarmId) async {

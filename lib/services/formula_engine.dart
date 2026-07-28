@@ -23,9 +23,10 @@ class FormulaEngine {
     expr = expr.trim();
 
     try {
-      return _parse(expr);
+      final result = _parse(expr);
+      return result.isNaN ? 0 : result;
     } catch (e) {
-      return double.nan;
+      return 0;
     }
   }
 
@@ -245,8 +246,8 @@ class FormulaEngine {
         final right = _evalFactor(expr, result.pos + 1);
         switch (ch) {
           case '*': result = _Result(result.value * right.value, right.pos); break;
-          case '/': result = _Result(right.value != 0 ? result.value / right.value : double.nan, right.pos); break;
-          case '%': result = _Result(right.value != 0 ? result.value % right.value : double.nan, right.pos); break;
+          case '/': result = _Result(right.value != 0 ? result.value / right.value : 0, right.pos); break;
+          case '%': result = _Result(right.value != 0 ? result.value % right.value : 0, right.pos); break;
           case '^': result = _Result(math.pow(result.value, right.value).toDouble(), right.pos); break;
         }
       } else {

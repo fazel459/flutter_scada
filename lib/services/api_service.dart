@@ -1,20 +1,16 @@
-// ignore_for_file: unused_import
-
-import 'dart:convert';
 import 'package:dio/dio.dart';
+import '../config/app_config.dart';
 import '../models/user_model.dart';
 import '../models/page_model.dart';
 import '../models/alarm_model.dart';
 
 class ApiService {
-  // static const String baseUrl = 'https://scada-backend-br1t.onrender.com/api';
-    static const String baseUrl = 'http://localhost:3000/api';
-  // For emulator use 10.0.2.2, for web use localhost
+  static const String baseUrl = AppConfig.apiBaseUrl;
 
   final Dio _dio = Dio(BaseOptions(
     baseUrl: baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
+    connectTimeout: AppConfig.connectionTimeout,
+    receiveTimeout: AppConfig.receiveTimeout,
     headers: {'Content-Type': 'application/json'},
   ));
 

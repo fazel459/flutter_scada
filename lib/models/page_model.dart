@@ -9,6 +9,7 @@ class ScadaPage {
   double bgOpacity;
   double width;
   double height;
+  double canvasScale;
   List<ScadaWidget> widgets;
   String theme;
   bool isPublished;
@@ -25,6 +26,7 @@ class ScadaPage {
     this.bgOpacity = 1.0,
     this.width = 1920,
     this.height = 1080,
+    this.canvasScale = 1.0,
     this.widgets = const [],
     this.theme = 'dark',
     this.isPublished = false,
@@ -42,6 +44,7 @@ class ScadaPage {
         'bgOpacity': bgOpacity,
         'width': width,
         'height': height,
+        'canvasScale': canvasScale,
         'widgets': widgets.map((w) => w.toJson()).toList(),
         'theme': theme,
         'isPublished': isPublished,
@@ -58,6 +61,7 @@ class ScadaPage {
         'bgOpacity': bgOpacity,
         'width': width,
         'height': height,
+        'canvasScale': canvasScale,
         'widgets': widgets.map((w) => w.toJson()).toList(),
         'theme': theme,
         'isPublished': isPublished,
@@ -71,6 +75,7 @@ class ScadaPage {
     double? bgOpacity,
     double? width,
     double? height,
+    double? canvasScale,
     List<ScadaWidget>? widgets,
     String? theme,
     bool? isPublished,
@@ -84,6 +89,7 @@ class ScadaPage {
       bgOpacity: bgOpacity ?? this.bgOpacity,
       width: width ?? this.width,
       height: height ?? this.height,
+      canvasScale: canvasScale ?? this.canvasScale,
       widgets: widgets ?? this.widgets,
       theme: theme ?? this.theme,
       isPublished: isPublished ?? this.isPublished,
@@ -102,6 +108,7 @@ class ScadaPage {
         bgOpacity: (json['bgOpacity'] ?? 1.0).toDouble(),
         width: (json['width'] ?? 1920).toDouble(),
         height: (json['height'] ?? 1080).toDouble(),
+        canvasScale: (json['canvasScale'] ?? 1.0).toDouble(),
         widgets: json['widgets'] != null
             ? (json['widgets'] as List<dynamic>)
                 .map((w) => ScadaWidget.fromJson(w))

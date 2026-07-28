@@ -77,7 +77,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     ),
     builder: (context) => Padding(
       padding: const EdgeInsets.all(16),
-      child: Column(
+      child: Material(color: Colors.transparent, child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -137,7 +137,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
             },
           ),
         ],
-      ),
+      )),
     ),
   );
 }

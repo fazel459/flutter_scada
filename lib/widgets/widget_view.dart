@@ -60,14 +60,16 @@ class _ScadaWidgetViewState extends ConsumerState<ScadaWidgetView>
         vsync: this, duration: const Duration(seconds: 2))
       ..addListener(() {
         if (widget.widget.type == WidgetType.animatedPath ||
-            widget.widget.type == WidgetType.flowMeter) {
+            widget.widget.type == WidgetType.flowMeter ||
+            widget.widget.type == WidgetType.animatedTank) {
           setState(() {
             _flowPhase = _flowController.value;
           });
         }
       });
     if (widget.widget.type == WidgetType.animatedPath ||
-        widget.widget.type == WidgetType.flowMeter) {
+        widget.widget.type == WidgetType.flowMeter ||
+        widget.widget.type == WidgetType.animatedTank) {
       _flowController.repeat();
     }
 
@@ -408,6 +410,16 @@ class _ScadaWidgetViewState extends ConsumerState<ScadaWidgetView>
         return PieChartPainter(w, history);
       case WidgetType.horizontalThermo:
         return HorizontalThermometerPainter(w);
+      case WidgetType.animatedTank:
+        return AnimatedTankPainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0, flowPhase: _flowPhase);
+      case WidgetType.stackLight:
+        return StackLightPainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
+      case WidgetType.alarmBanner:
+        return AlarmBannerPainter(w, blinkOpacity: _blinkOpacity);
+      case WidgetType.radialGauge:
+        return RadialGaugePainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
+      case WidgetType.angularGauge:
+        return AngularGaugePainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
     }
   }
 

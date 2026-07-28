@@ -259,7 +259,7 @@ class AdminDialog extends StatelessWidget {
             if (usersState.isLoading) {
               return const Center(child: CircularProgressIndicator());
             }
-            return ListView.builder(
+            return Material(color: Colors.transparent, child: ListView.builder(
               itemCount: usersState.users.length,
               itemBuilder: (ctx, i) {
                 final u = usersState.users[i];
@@ -299,7 +299,7 @@ class AdminDialog extends StatelessWidget {
                   ),
                 );
               },
-            );
+            ));
           },
         ),
       ),
