@@ -28,20 +28,17 @@ class ApiService {
 
   // =================== AUTH ===================
   Future<AuthResponse> login(String username, String password) async {
-    final res = await _dio.post('/auth/login',
-        data: {'username': username, 'password': password});
+    final res = await _dio.post('/auth/login', data: {'username': username, 'password': password});
     return AuthResponse.fromJson(res.data);
   }
 
-  Future<AuthResponse> register(String username, String email, String password,
-      String? displayName) async {
-    final res = await _dio.post('/auth/register',
-        data: {
-          'username': username,
-          'email': email,
-          'password': password,
-          'displayName': displayName,
-        });
+  Future<AuthResponse> register(String username, String email, String password, String? displayName) async {
+    final res = await _dio.post('/auth/register', data: {
+      'username': username,
+      'email': email,
+      'password': password,
+      'displayName': displayName,
+    });
     return AuthResponse.fromJson(res.data);
   }
 
@@ -53,7 +50,7 @@ class ApiService {
   // =================== PAGES ===================
   Future<List<PageSummary>> getPages() async {
     final res = await _dio.get('/pages');
-    final List<dynamic> pages = res.data['pages'];
+    final List pages = res.data['pages'];
     return pages.map((p) => PageSummary.fromJson(p)).toList();
   }
 
@@ -75,12 +72,34 @@ class ApiService {
     await _dio.delete('/pages/$id');
   }
 
+  // =================== TAGS ===================
+  Future<Map<String, dynamic>> getTags({
+    String? group,
+    String? protocol,
+    bool? active,
+    String? search,
+    int page = 1,
+    int limit = 50,
+  }) async {
+    final params = <String, dynamic>{
+      'page': page,
+      'limit': limit,
+    };
+    if (group != null) params['group'] = group;
+    if (protocol != null) params['protocol'] = protocol;
+    if (active != null) params['active'] = active.toString();
+    if (search != null) params['search'] = search;
+
+    final res = await _dio.get('/tags', queryParameters: params);
+    return res.data;
+  }
+
   // =================== ALARMS ===================
   Future<List<AlarmLog>> getAlarms({String? pageId, int limit = 100}) async {
     final query = <String, dynamic>{'limit': limit};
     if (pageId != null) query['pageId'] = pageId;
     final res = await _dio.get('/alarms', queryParameters: query);
-    final List<dynamic> alarms = res.data['alarms'];
+    final List alarms = res.data['alarms'];
     return alarms.map((a) => AlarmLog.fromJson(a)).toList();
   }
 
@@ -111,7 +130,7 @@ class ApiService {
   // =================== DATA SOURCES ===================
   Future<List<Map<String, dynamic>>> getDataSources() async {
     final res = await _dio.get('/datasources');
-    final List<dynamic> sources = res.data['sources'];
+    final List sources = res.data['sources'];
     return sources.map((s) => s as Map<String, dynamic>).toList();
   }
 
@@ -127,7 +146,7 @@ class ApiService {
   // =================== ADMIN ===================
   Future<List<User>> getUsers() async {
     final res = await _dio.get('/admin/users');
-    final List<dynamic> users = res.data['users'];
+    final List users = res.data['users'];
     return users.map((u) => User.fromJson(u)).toList();
   }
 
@@ -135,14 +154,7 @@ class ApiService {
     await _dio.put('/admin/users', data: {'userId': userId, ...data});
   }
 
-  // =================== SIMULATED DATA ===================
-  Future<Map<String, dynamic>> getSimulatedData(List<String> ids) async {
-    final res = await _dio.get('/data/simulate', queryParameters: {'ids': ids.join(',')});
-    return res.data;
-  }
-
   // =================== DATA HISTORY ===================
-  /// دریافت تاریخچه داده برای Trend Chart
   Future<Map<String, dynamic>> fetchDataHistory({
     required String widgetId,
     String? tagName,
@@ -151,7 +163,7 @@ class ApiService {
     int limit = 200,
     String? aggregate,
   }) async {
-    final params = <String, dynamic>{
+    final params = <String, String>{
       'limit': limit.toString(),
     };
     if (tagName != null) params['tagName'] = tagName;
@@ -162,8 +174,30 @@ class ApiService {
     return await get('/data/history/$widgetId', params: params);
   }
 
+  // =================== DATA WRITE ===================
+  /// Write a value to a tag (for switches, sliders, etc.)
+  Future<void> writeData({
+    required String tagId,
+    required double value,
+    String? widgetId,
+  }) async {
+    await _dio.post('/data/write', data: {
+      'tagId': tagId,
+      'value': value,
+      if (widgetId != null) 'widgetId': widgetId,
+    });
+  }
+
+  // =================== DATA LATEST ===================
+  /// Get latest values for multiple tags
+  Future<Map<String, dynamic>> getLatestData(List<String> tagNames) async {
+    final res = await _dio.get('/data/latest', queryParameters: {
+      'tags': tagNames.join(','),
+    });
+    return res.data;
+  }
+
   // =================== IMAGE UPLOAD ===================
-  /// Upload an image to the server. Returns the image URL.
   Future<String> uploadImage({
     required String filename,
     required String base64Data,
@@ -180,7 +214,7 @@ class ApiService {
   }
 
   // =================== GENERIC METHODS ===================
-  Future<Map<String, dynamic>> get(String path, {Map<String, dynamic>? params}) async {
+  Future<Map<String, dynamic>> get(String path, {Map<String, String>? params}) async {
     final res = await _dio.get(path, queryParameters: params);
     return res.data;
   }

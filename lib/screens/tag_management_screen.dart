@@ -32,7 +32,7 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
     setState(() => _loading = true);
     try {
       final api = ref.read(apiServiceProvider);
-      final params = <String, dynamic>{};
+      final params = <String, String>{};
       if (_selectedGroup.isNotEmpty) params['group'] = _selectedGroup;
       if (_searchQuery.isNotEmpty) params['search'] = _searchQuery;
 
@@ -212,11 +212,10 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
       ));
     }
 
-    return Scrollbar(
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
       child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SingleChildScrollView(
-          child: DataTable(
+        child: DataTable(
             headingRowColor: WidgetStateProperty.all(const Color(0xFF1E293B)),
             dataRowColor: WidgetStateProperty.resolveWith((states) =>
               states.contains(WidgetState.selected) ? Colors.blue.withValues(alpha: 0.1) : Colors.transparent),
@@ -282,8 +281,7 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
             )).toList(),
           ),
         ),
-      ),
-    );
+      );
   }
 
   Color _protocolColor(TagProtocol p) {

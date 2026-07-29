@@ -76,6 +76,7 @@ mixin WorkspaceActions {
       WidgetType.staticImage: {'w': 200, 'h': 150},
       WidgetType.staticShape: {'w': 100, 'h': 100},
       WidgetType.staticPipe: {'w': 200, 'h': 40},
+      WidgetType.pipeFlanged: {'w': 200, 'h': 40},
       WidgetType.staticPanel: {'w': 300, 'h': 200},
       WidgetType.staticIcon: {'w': 60, 'h': 60},
       WidgetType.staticLine: {'w': 200, 'h': 10},
@@ -100,6 +101,9 @@ mixin WorkspaceActions {
       WidgetType.pieChart: {'w': 200, 'h': 200},
       WidgetType.horizontalThermo: {'w': 200, 'h': 60},
       WidgetType.animatedTank: {'w': 120, 'h': 160},
+      WidgetType.horizontalTankDisplay: {'w': 300, 'h': 180},
+      WidgetType.verticalTankDisplay: {'w': 180, 'h': 280},
+      WidgetType.verticalBarDisplay: {'w': 80, 'h': 220},
       WidgetType.stackLight: {'w': 60, 'h': 200},
       WidgetType.alarmBanner: {'w': 300, 'h': 50},
       WidgetType.radialGauge: {'w': 200, 'h': 200},
@@ -382,6 +386,12 @@ double getPreviewValue(WidgetType type) {
     case WidgetType.horizontalThermo:
       return 45;
     case WidgetType.animatedTank:
+      return 65;
+    case WidgetType.horizontalTankDisplay:
+      return 65;
+    case WidgetType.verticalTankDisplay:
+      return 65;
+    case WidgetType.verticalBarDisplay:
       return 65;
     case WidgetType.stackLight:
       return 2;

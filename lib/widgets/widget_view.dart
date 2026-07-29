@@ -365,6 +365,8 @@ class _ScadaWidgetViewState extends ConsumerState<ScadaWidgetView>
         return StaticLinePainter(w);
       case WidgetType.staticArrow:
         return StaticArrowPainter(w);
+      case WidgetType.pipeFlanged:
+        return PipeFlangedPainter(w);
       case WidgetType.calculated:
         final calcBlink =
             w.calcIsDigital && w.calcBlinkOnTrue && w.value != 0;
@@ -420,6 +422,12 @@ class _ScadaWidgetViewState extends ConsumerState<ScadaWidgetView>
         return RadialGaugePainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
       case WidgetType.angularGauge:
         return AngularGaugePainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
+      case WidgetType.horizontalTankDisplay:
+        return HorizontalTankDisplayPainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
+      case WidgetType.verticalTankDisplay:
+        return VerticalTankDisplayPainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
+      case WidgetType.verticalBarDisplay:
+        return VerticalBarDisplayPainter(w, blinkOpacity: w.isInAlarm && w.alarm.blinkOnAlarm ? _blinkOpacity : 1.0);
     }
   }
 
