@@ -41,7 +41,7 @@ class _AuditLogViewerState extends ConsumerState<AuditLogViewer> {
   Future<void> _loadLogs() async {
     try {
       final api = ref.read(apiServiceProvider);
-      final params = <String, String>{'limit': '100'};
+      final params = <String, dynamic>{'limit': '100'};
       if (_actionFilter.isNotEmpty) params['action'] = _actionFilter;
       if (_userFilter.isNotEmpty) params['userId'] = _userFilter;
       if (_dateRange != null) {

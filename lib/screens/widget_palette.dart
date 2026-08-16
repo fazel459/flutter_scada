@@ -20,7 +20,6 @@ class WidgetPalette extends ConsumerWidget {
     ],
     'Vessels': [
       WidgetType.verticalTank, WidgetType.horizontalTank, WidgetType.animatedTank,
-      WidgetType.horizontalTankDisplay, WidgetType.verticalTankDisplay,
       WidgetType.fan, WidgetType.motor,
     ],
     'Valves': [WidgetType.gateValve, WidgetType.controlValve],
@@ -30,7 +29,6 @@ class WidgetPalette extends ConsumerWidget {
     ],
     'Charts': [
       WidgetType.graph, WidgetType.chart, WidgetType.verticalBar, WidgetType.horizontalBar,
-      WidgetType.verticalBarDisplay,
       WidgetType.pieChart,
     ],
     'Industrial': [
@@ -44,7 +42,7 @@ class WidgetPalette extends ConsumerWidget {
     'Graphics': [
       WidgetType.staticLabel, WidgetType.staticImage, WidgetType.staticShape,
       WidgetType.staticPipe, WidgetType.staticPanel, WidgetType.staticIcon,
-      WidgetType.staticLine, WidgetType.staticArrow, WidgetType.pipeFlanged,
+      WidgetType.staticLine, WidgetType.staticArrow,
     ],
     'Calculated': [
       WidgetType.calculated,

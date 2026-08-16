@@ -483,33 +483,33 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> with ws.Workspa
         onDataBatch: _handleDataBatch,
         onError: (message) {
           debugPrint('⚠️ WebSocket error: $message');
-          try {
-            if (mounted) setState(() {
+          if (mounted) {
+            setState(() {
               _wsError = message;
               _wsConnecting = false;
               _wsConnected = false;
             });
-          } catch (_) {}
+          }
         },
         onConnected: () {
           debugPrint('✅ WebSocket connected, subscribing to page: ${page.id}');
-          try {
-            if (mounted) setState(() {
+          if (mounted) {
+            setState(() {
               _wsConnected = true;
               _wsConnecting = false;
               _wsError = null;
             });
-          } catch (_) {}
+          }
           _webSocketService?.subscribePage(page.id);
         },
         onDisconnected: () {
           debugPrint('📡 WebSocket disconnected');
-          try {
-            if (mounted) setState(() {
+          if (mounted) {
+            setState(() {
               _wsConnected = false;
               _wsConnecting = false;
             });
-          } catch (_) {}
+          }
         },
       );
 
@@ -536,13 +536,18 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> with ws.Workspa
 
   /// Disconnect WebSocket
   void _disconnectWebSocket() {
-    _webSocketService?.unsubscribe();
-    _webSocketService?.disconnect();
-    _webSocketService = null;
-    _wsConnected = false;
-    _wsConnecting = false;
-    _simulationPageId = null;
-    _lastAlarmStates.clear();
+    if (_wsConnected) {
+      _webSocketService?.unsubscribe();
+      _webSocketService?.disconnect();
+      _webSocketService = null;
+      _wsConnected = false;
+      _simulationPageId = null;
+      _lastAlarmStates.clear();
+      setState(() {
+        _wsConnected = false;
+        _wsConnecting = false;
+      });
+    }
   }
 
   /// Handle incoming data batch from backend WebSocket
@@ -2444,17 +2449,14 @@ class _ScadaWorkspaceState extends ConsumerState<ScadaWorkspace> with ws.Workspa
 
   void _debounceZoomSave() {
     _zoomSaveTimer?.cancel();
-    _zoomSaveTimer = Timer(const Duration(seconds: 2), () async {
+    _zoomSaveTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted) return;
-      try {
-        final page = ref.read(currentPageProvider);
-        if (page != null) {
-          ref.read(currentPageProvider.notifier).updatePage(
-            page.copyWith(canvasScale: _canvasScale),
-          );
-          await ref.read(currentPageProvider.notifier).save();
-        }
-      } catch (_) {}
+      final page = ref.read(currentPageProvider);
+      if (page != null) {
+        ref.read(currentPageProvider.notifier).updatePage(
+          page.copyWith(canvasScale: _canvasScale),
+        );
+      }
     });
   }
 
@@ -2542,7 +2544,6 @@ ScadaWidget _createWidget(String id, WidgetType type, double x, double y) {
     WidgetType.staticImage: {'w': 200, 'h': 150},
     WidgetType.staticShape: {'w': 100, 'h': 100},
     WidgetType.staticPipe: {'w': 200, 'h': 40},
-    WidgetType.pipeFlanged: {'w': 200, 'h': 40},
     WidgetType.staticPanel: {'w': 300, 'h': 200},
     WidgetType.staticIcon: {'w': 60, 'h': 60},
     WidgetType.staticLine: {'w': 200, 'h': 10},
@@ -2567,9 +2568,6 @@ ScadaWidget _createWidget(String id, WidgetType type, double x, double y) {
     WidgetType.pieChart: {'w': 200, 'h': 200},
     WidgetType.horizontalThermo: {'w': 200, 'h': 60},
     WidgetType.animatedTank: {'w': 120, 'h': 160},
-    WidgetType.horizontalTankDisplay: {'w': 300, 'h': 180},
-    WidgetType.verticalTankDisplay: {'w': 180, 'h': 280},
-    WidgetType.verticalBarDisplay: {'w': 80, 'h': 220},
     WidgetType.stackLight: {'w': 60, 'h': 200},
     WidgetType.alarmBanner: {'w': 300, 'h': 50},
     WidgetType.radialGauge: {'w': 200, 'h': 200},
@@ -2681,12 +2679,6 @@ double _getPreviewValue(WidgetType type) {
       return 45;
     // New widgets
     case WidgetType.animatedTank:
-      return 65;
-    case WidgetType.horizontalTankDisplay:
-      return 65;
-    case WidgetType.verticalTankDisplay:
-      return 65;
-    case WidgetType.verticalBarDisplay:
       return 65;
     case WidgetType.stackLight:
       return 2;
