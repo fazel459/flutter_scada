@@ -386,6 +386,11 @@ class ScadaWidget {
   String staticPipeDirection; // horizontal, vertical, elbow_right, elbow_left, elbow_down, elbow_up, tee_right, tee_down, cross
   String staticPipeColor;     // رنگ لوله
   double staticPipeWidth;     // ضخامت لوله
+  String pipeFlangedSubtype;  // straight, elbow_90_ur, elbow_90_dl, elbow_90_ul, elbow_90_dr, tee_h, tee_l, tee_r, cross, reducing_tee
+  String pipeFlangedColor;    // رنگ لوله فلنج‌دار
+  double pipeFlangedWidth;    // ضخامت لوله فلنج‌دار
+  double pipeFlangedFlangeSize; // اندازه فلنج (نسبت به ضخامت لوله)
+  int pipeFlangedBoltCount;   // تعداد پیچ فلنج
   String staticIconName;      // نام آیکون
   double staticRotation;      // زاویه چرخش (درجه)
   String staticArrowDir;      // right, left, up, down
@@ -482,6 +487,11 @@ class ScadaWidget {
     this.staticPipeDirection = 'horizontal',
     this.staticPipeColor = '#64748B',
     this.staticPipeWidth = 8,
+    this.pipeFlangedSubtype = 'straight',
+    this.pipeFlangedColor = '#9CA3AF',
+    this.pipeFlangedWidth = 10,
+    this.pipeFlangedFlangeSize = 2.5,
+    this.pipeFlangedBoltCount = 4,
     this.staticIconName = 'star',
     this.staticRotation = 0,
     this.staticArrowDir = 'right',
@@ -654,6 +664,11 @@ class ScadaWidget {
     String? staticPipeDirection,
     String? staticPipeColor,
     double? staticPipeWidth,
+    String? pipeFlangedSubtype,
+    String? pipeFlangedColor,
+    double? pipeFlangedWidth,
+    double? pipeFlangedFlangeSize,
+    int? pipeFlangedBoltCount,
     String? staticIconName,
     double? staticRotation,
     String? staticArrowDir,
@@ -750,6 +765,11 @@ class ScadaWidget {
       staticPipeDirection: staticPipeDirection ?? this.staticPipeDirection,
       staticPipeColor: staticPipeColor ?? this.staticPipeColor,
       staticPipeWidth: staticPipeWidth ?? this.staticPipeWidth,
+      pipeFlangedSubtype: pipeFlangedSubtype ?? this.pipeFlangedSubtype,
+      pipeFlangedColor: pipeFlangedColor ?? this.pipeFlangedColor,
+      pipeFlangedWidth: pipeFlangedWidth ?? this.pipeFlangedWidth,
+      pipeFlangedFlangeSize: pipeFlangedFlangeSize ?? this.pipeFlangedFlangeSize,
+      pipeFlangedBoltCount: pipeFlangedBoltCount ?? this.pipeFlangedBoltCount,
       staticIconName: staticIconName ?? this.staticIconName,
       staticRotation: staticRotation ?? this.staticRotation,
       staticArrowDir: staticArrowDir ?? this.staticArrowDir,
@@ -853,6 +873,11 @@ class ScadaWidget {
         'staticPipeDirection': staticPipeDirection,
         'staticPipeColor': staticPipeColor,
         'staticPipeWidth': staticPipeWidth,
+        'pipeFlangedSubtype': pipeFlangedSubtype,
+        'pipeFlangedColor': pipeFlangedColor,
+        'pipeFlangedWidth': pipeFlangedWidth,
+        'pipeFlangedFlangeSize': pipeFlangedFlangeSize,
+        'pipeFlangedBoltCount': pipeFlangedBoltCount,
         'staticIconName': staticIconName,
         'staticRotation': staticRotation,
         'staticArrowDir': staticArrowDir,
@@ -976,6 +1001,11 @@ class ScadaWidget {
       staticPipeDirection: json['staticPipeDirection'] ?? 'horizontal',
       staticPipeColor: json['staticPipeColor'] ?? '#64748B',
       staticPipeWidth: (json['staticPipeWidth'] ?? 8).toDouble(),
+      pipeFlangedSubtype: json['pipeFlangedSubtype'] ?? 'straight',
+      pipeFlangedColor: json['pipeFlangedColor'] ?? '#9CA3AF',
+      pipeFlangedWidth: (json['pipeFlangedWidth'] ?? 10).toDouble(),
+      pipeFlangedFlangeSize: (json['pipeFlangedFlangeSize'] ?? 2.5).toDouble(),
+      pipeFlangedBoltCount: json['pipeFlangedBoltCount'] ?? 4,
       staticIconName: json['staticIconName'] ?? 'star',
       staticRotation: (json['staticRotation'] ?? 0).toDouble(),
       staticArrowDir: json['staticArrowDir'] ?? 'right',

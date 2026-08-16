@@ -61,6 +61,10 @@ enum WidgetType {
   alarmBanner,         // بنر آلارم
   radialGauge,         // گیج دایره‌ای
   angularGauge,        // گیج زاویه‌ای
+  horizontalTankDisplay, // مخزن افقی با مقیاس و نمایشگر
+  verticalTankDisplay,   // مخزن عمودی با مقیاس و نمایشگر
+  verticalBarDisplay,   // میله عمودی با مقیاس و نمایشگر
+  pipeFlanged,          // لوله با فلنج (انواع مختلف)
 }
 
 enum ProtocolType {
@@ -210,6 +214,14 @@ extension WidgetTypeExtension on WidgetType {
         return 'Radial Gauge';
       case WidgetType.angularGauge:
         return 'Angular Gauge';
+      case WidgetType.horizontalTankDisplay:
+        return 'H-Tank Display';
+      case WidgetType.verticalTankDisplay:
+        return 'V-Tank Display';
+      case WidgetType.verticalBarDisplay:
+        return 'V-Bar Display';
+      case WidgetType.pipeFlanged:
+        return 'Pipe Flanged';
     }
   }
 
@@ -344,6 +356,14 @@ extension WidgetTypeExtension on WidgetType {
         return '⭕';
       case WidgetType.angularGauge:
         return '📐';
+      case WidgetType.horizontalTankDisplay:
+        return '🛢️';
+      case WidgetType.verticalTankDisplay:
+        return '🛢️';
+      case WidgetType.verticalBarDisplay:
+        return '📊';
+      case WidgetType.pipeFlanged:
+        return '🔧';
     }
   }
 }

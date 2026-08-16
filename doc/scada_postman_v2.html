@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Postman Collection — SCADA API v2</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazir-font@v30.1.0/dist/font-face.css" rel="stylesheet" type="text/css" />
+<style>
+:root{--bg:#0f172a;--bg2:#1e293b;--bg3:#334155;--txt:#e2e8f0;--txt2:#94a3b8;--mut:#64748b;--brd:#334155;--acc:#f97316;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;--info:#06b6d4;--pur:#8b5cf6;--code:#0b1220;--sw:280px;--sh:0 4px 6px -1px rgba(0,0,0,.3)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Vazir',Tahoma,sans-serif;background:var(--bg);color:var(--txt);line-height:1.8;font-size:15px;overflow-x:hidden}
+body.sidebar-open{overflow:hidden}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:var(--bg2)}::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:5px}
+.sidebar{position:fixed;top:0;right:0;width:var(--sw);height:100vh;background:var(--bg2);border-left:1px solid var(--brd);overflow-y:auto;padding:20px 0;z-index:100;transition:transform .3s}
+.sidebar-header{padding:0 20px 20px;border-bottom:1px solid var(--brd);margin-bottom:20px;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:bold;color:var(--acc)}
+.logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--acc),var(--pur));border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:19px}
+.sidebar-subtitle{font-size:11px;color:var(--mut);margin-top:4px}
+.sidebar-close{display:none;background:0 0;border:none;color:var(--txt2);font-size:24px;cursor:pointer;line-height:1}
+.nav-section{padding:8px 20px 4px;font-size:11px;color:var(--mut);font-weight:600;letter-spacing:1px}
+.nav-link{display:block;padding:8px 20px;color:var(--txt2);text-decoration:none;font-size:14px;border-right:3px solid transparent;transition:.2s}
+.nav-link:hover{background:var(--bg3);color:var(--txt);border-right-color:var(--acc)}
+.nav-link.active{background:var(--bg3);color:var(--acc);border-right-color:var(--acc)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;opacity:0;visibility:hidden;transition:.3s}
+.overlay.active{opacity:1;visibility:visible}
+.mobile-menu-btn{position:fixed;top:15px;right:15px;z-index:90;background:var(--acc);color:#fff;border:none;width:44px;height:44px;border-radius:8px;font-size:20px;cursor:pointer;box-shadow:var(--sh);display:none;align-items:center;justify-content:center}
+body.sidebar-open .mobile-menu-btn{display:none!important;pointer-events:none!important;opacity:0;visibility:hidden}
+.main-content{margin-right:var(--sw);padding:40px 60px;max-width:calc(100% - var(--sw))}
+.hero{background:linear-gradient(135deg,#7c2d12 0%,#ea580c 50%,#8b5cf6 100%);border-radius:16px;padding:50px 40px;margin-bottom:40px;position:relative;overflow:hidden}
+.hero h1{font-size:34px;color:#fff;margin-bottom:10px}
+.hero p{color:rgba(255,255,255,.9)}
+.hero-badges{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.hero-badge{background:rgba(255,255,255,.15);padding:6px 14px;border-radius:20px;font-size:12.5px;color:#fff;border:1px solid rgba(255,255,255,.2)}
+section{background:var(--bg2);border:1px solid var(--brd);border-radius:16px;padding:30px;margin-bottom:30px;scroll-margin-top:20px}
+section h2{font-size:23px;margin-bottom:18px;padding-bottom:12px;border-bottom:2px solid var(--brd);display:flex;align-items:center;gap:12px}
+section h2 .icon{width:36px;height:36px;border-radius:8px;background:var(--acc);display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px}
+section h3{font-size:17px;margin:20px 0 10px}
+section h4{font-size:15px;margin:14px 0 8px;color:var(--txt2)}
+.step{background:var(--bg3);border:1px solid var(--brd);border-radius:10px;padding:14px 18px;margin:12px 0;display:flex;gap:14px;align-items:flex-start}
+.step-num{min-width:32px;height:32px;border-radius:50%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0}
+.code-block{background:var(--code);border:1px solid var(--brd);border-radius:8px;padding:16px;margin:12px 0;direction:ltr;text-align:left;font-family:Consolas,Monaco,monospace;font-size:12px;overflow-x:auto;position:relative;line-height:1.6}
+.code-block pre{margin:0;white-space:pre;color:#cbd5e1}
+.copy-btn{position:absolute;top:8px;left:8px;background:var(--bg3);border:1px solid var(--brd);color:var(--txt2);padding:4px 10px;border-radius:4px;font-size:11px;cursor:pointer;font-family:'Vazir',sans-serif}
+.copy-btn:hover{background:var(--acc);color:#fff}
+table{width:100%;border-collapse:collapse;margin:12px 0;background:var(--bg3);border-radius:8px;overflow:hidden}
+th,td{padding:10px 14px;text-align:right;border-bottom:1px solid var(--brd);font-size:13.5px}
+th{background:var(--bg);color:var(--acc);font-weight:600;font-size:12.5px}
+tr:last-child td{border-bottom:none}
+td code,p code,li code{background:var(--code);padding:2px 7px;border-radius:4px;font-size:12px;color:#fcd34d;border:1px solid var(--brd);direction:ltr;display:inline-block;font-family:Consolas,monospace}
+.m{padding:3px 10px;border-radius:5px;font-size:11px;font-weight:800;font-family:Consolas,monospace;color:#fff}
+.m-GET{background:var(--ok)}.m-POST{background:#3b82f6}.m-PUT{background:var(--warn)}.m-DELETE{background:var(--err)}
+.note{background:rgba(6,182,212,.1);border-right:4px solid var(--info);padding:14px 18px;border-radius:8px;margin:16px 0;font-size:14px}
+.note.warning{background:rgba(245,158,11,.1);border-right-color:var(--warn)}
+.note.success{background:rgba(16,185,129,.1);border-right-color:var(--ok)}
+.note-title{font-weight:bold;margin-bottom:6px}
+ul,ol{padding-right:24px;margin:8px 0}li{margin:5px 0}
+.new-badge{background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;margin-right:8px}
+.back-to-top{position:fixed;bottom:30px;left:30px;background:var(--acc);color:#fff;border:none;width:48px;height:48px;border-radius:50%;cursor:pointer;font-size:20px;box-shadow:var(--sh);opacity:0;pointer-events:none;transition:.3s;z-index:50}
+.back-to-top.visible{opacity:1;pointer-events:auto}
+footer{text-align:center;padding:30px;color:var(--mut);font-size:13px;border-top:1px solid var(--brd);margin-top:40px}
+@media(max-width:900px){.sidebar{transform:translateX(100%)}.sidebar.open{transform:translateX(0)}.sidebar-close{display:block}.main-content{margin-right:0;max-width:100%;padding:20px;padding-top:70px}.mobile-menu-btn{display:flex}.hero{padding:30px 20px}.hero h1{font-size:24px}section{padding:20px}}
+@media(min-width:901px){.mobile-menu-btn,.overlay,.sidebar-close{display:none!important;visibility:hidden;pointer-events:none}.sidebar{transform:translateX(0)!important}}
+</style>
+</head>
+<body>
+
+<button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+<div class="overlay" id="overlay" onclick="closeSidebar()"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="logo"><div class="logo-icon">📦</div><div>Postman Collection<div class="sidebar-subtitle">SCADA API v2</div></div></div>
+    <button class="sidebar-close" onclick="closeSidebar()">✕</button>
+  </div>
+  <div class="nav-section">شروع</div>
+  <a href="#import" class="nav-link">📥 راهنمای Import</a>
+  <a href="#env" class="nav-link">⚙️ Variables</a>
+  <a href="#json" class="nav-link">📄 Collection JSON</a>
+  <div class="nav-section">مرجع</div>
+  <a href="#ref-auth" class="nav-link">🔑 Auth</a>
+  <a href="#ref-pages" class="nav-link">📄 Pages</a>
+  <a href="#ref-alarms" class="nav-link">🚨 Alarms</a>
+  <a href="#ref-admin" class="nav-link">👥 Admin</a>
+  <a href="#ref-ds" class="nav-link">📡 DataSources</a>
+  <a href="#ref-data" class="nav-link">📊 Data</a>
+  <a href="#ref-other" class="nav-link">🧩 سایر</a>
+  <a href="#ref-ws" class="nav-link">🌐 WebSocket <span class="new-badge">جدید</span></a>
+  <div class="nav-section">تکمیلی</div>
+  <a href="#scripts" class="nav-link">🧪 Test Scripts</a>
+  <a href="#tips" class="nav-link">💡 نکات</a>
+</aside>
+
+<main class="main-content">
+
+<div class="hero">
+  <h1>📦 Postman Collection — SCADA API v2</h1>
+  <p>کالکشن کامل با WebSocket اصلاح‌شده (بر اساس کد واقعی websocket.js)</p>
+  <div class="hero-badges">
+    <span class="hero-badge">📦 Postman v2.1</span>
+    <span class="hero-badge">🔐 Token Auto-Save</span>
+    <span class="hero-badge">🗂 ۹ فولدر</span>
+    <span class="hero-badge">🌐 WebSocket Ref</span>
+  </div>
+</div>
+
+<section id="import">
+  <h2><span class="icon">📥</span> ۱. راهنمای Import</h2>
+  <div class="step"><div class="step-num">1</div><div>JSON را از بخش <a href="#json" style="color:var(--acc)">Collection JSON</a> کپی کنید.</div></div>
+  <div class="step"><div class="step-num">2</div><div>در Postman: <code>Import</code> → <code>Raw text</code> → Paste → <code>Import</code></div></div>
+  <div class="step"><div class="step-num">3</div><div>ابتدا <strong>Login</strong> را اجرا کنید — توکن خودکار ذخیره می‌شود.</div></div>
+  <div class="step"><div class="step-num">4</div><div>برای WebSocket از بخش <a href="#ref-ws" style="color:var(--acc)">مرجع WebSocket</a> استفاده کنید (Postman پشتیبانی محدودی دارد).</div></div>
+</section>
+
+<section id="env">
+  <h2><span class="icon">⚙️</span> ۲. Variables</h2>
+  <table>
+    <tr><th>متغیر</th><th>پیش‌فرض</th><th>توضیح</th></tr>
+    <tr><td><code>base_url</code></td><td><code>http://localhost:3000/api</code></td><td>آدرس پایه REST</td></tr>
+    <tr><td><code>ws_url</code></td><td><code>ws://localhost:3000/ws</code></td><td>آدرس WebSocket</td></tr>
+    <tr><td><code>token</code></td><td><em>خالی</em></td><td>خودکار پس از Login</td></tr>
+    <tr><td><code>page_id</code></td><td><em>خالی</em></td><td>خودکار پس از Create Page</td></tr>
+    <tr><td><code>alarm_id</code></td><td><code>1</code></td><td>برای ack/update/delete</td></tr>
+    <tr><td><code>user_id</code></td><td><em>خالی</em></td><td>برای مدیریت کاربران</td></tr>
+    <tr><td><code>ds_id</code></td><td><em>خالی</em></td><td>برای Data Sources</td></tr>
+  </table>
+</section>
+
+<section id="json">
+  <h2><span class="icon">📄</span> ۳. Collection JSON</h2>
+  <div class="note"><div class="note-title">📋 مشخصات</div>۹ فولدر • ۲۸ درخواست REST • بخش WebSocket جداگانه مستند شده</div>
+  <div class="code-block">
+    <button class="copy-btn">کپی</button>
+<pre>{
+  "info": {
+    "name": "SCADA Backend API v2",
+    "description": "Complete REST API collection for SCADA Node.js backend. WebSocket documented separately. Login first to auto-save token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3000/api" },
+    { "key": "ws_url", "value": "ws://localhost:3000/ws" },
+    { "key": "token", "value": "" },
+    { "key": "page_id", "value": "" },
+    { "key": "alarm_id", "value": "1" },
+    { "key": "user_id", "value": "" },
+    { "key": "ds_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"email\": \"admin@test.com\",\n  \"password\": \"12345678\",\n  \"displayName\": \"Admin\"\n}" }, "url": { "raw": "{{base_url}}/auth/register", "host": ["{{base_url}}"], "path": ["auth", "register"] } }
+        },
+        {
+          "name": "Login (auto-save token)",
+          "event": [{ "listen": "test", "script": { "exec": ["var res = pm.response.json();", "if (res.token) { pm.collectionVariables.set('token', res.token); }", "pm.test('login ok', function(){ pm.response.to.have.status(200); });"], "type": "text/javascript" } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"12345678\"\n}" }, "url": { "raw": "{{base_url}}/auth/login", "host": ["{{base_url}}"], "path": ["auth", "login"] } }
+        },
+        { "name": "Get Me", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/auth/me", "host": ["{{base_url}}"], "path": ["auth", "me"] } } },
+        { "name": "Logout", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/auth/logout", "host": ["{{base_url}}"], "path": ["auth", "logout"] } } }
+      ]
+    },
+    {
+      "name": "Pages",
+      "item": [
+        { "name": "List Pages", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/pages", "host": ["{{base_url}}"], "path": ["pages"] } } },
+        { "name": "Get Page", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/pages/{{page_id}}", "host": ["{{base_url}}"], "path": ["pages", "{{page_id}}"] } } },
+        {
+          "name": "Create Page",
+          "event": [{ "listen": "test", "script": { "exec": ["var r = pm.response.json();", "if (r.id) { pm.collectionVariables.set('page_id', r.id); }"], "type": "text/javascript" } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Main Dashboard\",\n  \"description\": \"Test page\",\n  \"backgroundColor\": \"#1A1A2E\",\n  \"width\": 1920,\n  \"height\": 1080,\n  \"widgets\": [],\n  \"theme\": \"dark\"\n}" }, "url": { "raw": "{{base_url}}/pages", "host": ["{{base_url}}"], "path": ["pages"] } }
+        },
+        { "name": "Update Page", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Updated Title\",\n  \"isPublished\": true\n}" }, "url": { "raw": "{{base_url}}/pages/{{page_id}}", "host": ["{{base_url}}"], "path": ["pages", "{{page_id}}"] } } },
+        { "name": "Delete Page", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/pages/{{page_id}}", "host": ["{{base_url}}"], "path": ["pages", "{{page_id}}"] } } }
+      ]
+    },
+    {
+      "name": "Alarms",
+      "item": [
+        { "name": "List Alarms", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/alarms?limit=100", "host": ["{{base_url}}"], "path": ["alarms"], "query": [{ "key": "limit", "value": "100" }] } } },
+        { "name": "Create Alarm", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"pageId\": \"{{page_id}}\",\n  \"widgetId\": \"w-1\",\n  \"widgetLabel\": \"Temp-101\",\n  \"alarmType\": \"high\",\n  \"value\": 95.5,\n  \"threshold\": 80,\n  \"message\": \"High temperature\"\n}" }, "url": { "raw": "{{base_url}}/alarms", "host": ["{{base_url}}"], "path": ["alarms"] } } },
+        { "name": "Acknowledge Alarm", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{ \"alarmId\": {{alarm_id}} }" }, "url": { "raw": "{{base_url}}/alarms/acknowledge", "host": ["{{base_url}}"], "path": ["alarms", "acknowledge"] } } },
+        { "name": "Acknowledge All (admin)", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/alarms/acknowledge-all", "host": ["{{base_url}}"], "path": ["alarms", "acknowledge-all"] } } },
+        { "name": "Update Alarm", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{ \"threshold\": 85, \"message\": \"updated\" }" }, "url": { "raw": "{{base_url}}/alarms/{{alarm_id}}", "host": ["{{base_url}}"], "path": ["alarms", "{{alarm_id}}"] } } },
+        { "name": "Delete Alarm (admin)", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/alarms/{{alarm_id}}", "host": ["{{base_url}}"], "path": ["alarms", "{{alarm_id}}"] } } }
+      ]
+    },
+    {
+      "name": "Admin Users",
+      "item": [
+        { "name": "List Users", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/admin/users", "host": ["{{base_url}}"], "path": ["admin", "users"] } } },
+        { "name": "Update User Role", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{ \"userId\": \"{{user_id}}\", \"role\": \"designer\", \"isActive\": true }" }, "url": { "raw": "{{base_url}}/admin/users", "host": ["{{base_url}}"], "path": ["admin", "users"] } } },
+        { "name": "Delete User", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/admin/users/{{user_id}}", "host": ["{{base_url}}"], "path": ["admin", "users", "{{user_id}}"] } } }
+      ]
+    },
+    {
+      "name": "Data Sources",
+      "item": [
+        { "name": "List Data Sources", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/datasources", "host": ["{{base_url}}"], "path": ["datasources"] } } },
+        {
+          "name": "Create Data Source",
+          "event": [{ "listen": "test", "script": { "exec": ["var r = pm.response.json();", "if (r.id) { pm.collectionVariables.set('ds_id', r.id); }"], "type": "text/javascript" } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"PLC-01\",\n  \"protocol\": \"modbusTcp\",\n  \"config\": { \"host\": \"192.168.1.10\", \"port\": 502 }\n}" }, "url": { "raw": "{{base_url}}/datasources", "host": ["{{base_url}}"], "path": ["datasources"] } }
+        },
+        { "name": "Update Data Source", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{ \"name\": \"PLC-01-renamed\" }" }, "url": { "raw": "{{base_url}}/datasources/{{ds_id}}", "host": ["{{base_url}}"], "path": ["datasources", "{{ds_id}}"] } } },
+        { "name": "Delete Data Source (admin)", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/datasources/{{ds_id}}", "host": ["{{base_url}}"], "path": ["datasources", "{{ds_id}}"] } } }
+      ]
+    },
+    {
+      "name": "Data",
+      "item": [
+        { "name": "Write Value", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{ \"tagId\": \"tag-001\", \"value\": 75 }" }, "url": { "raw": "{{base_url}}/data/write", "host": ["{{base_url}}"], "path": ["data", "write"] } } },
+        { "name": "History", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/data/history?tagName=tag-001&limit=100", "host": ["{{base_url}}"], "path": ["data", "history"], "query": [{ "key": "tagName", "value": "tag-001" }, { "key": "limit", "value": "100" }] } } },
+        { "name": "Latest Values", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/data/latest?tags=tag-001,tag-002", "host": ["{{base_url}}"], "path": ["data", "latest"], "query": [{ "key": "tags", "value": "tag-001,tag-002" }] } } }
+      ]
+    },
+    {
+      "name": "Tags & Images & Health",
+      "item": [
+        { "name": "List Tags", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": { "raw": "{{base_url}}/tags?page=1&limit=50", "host": ["{{base_url}}"], "path": ["tags"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "50" }] } } },
+        { "name": "Upload Image", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "body": { "mode": "raw", "raw": "{ \"filename\": \"img.png\", \"data\": \"BASE64...\", \"widgetId\": \"w-1\", \"stateKey\": \"normal\" }" }, "url": { "raw": "{{base_url}}/images/upload", "host": ["{{base_url}}"], "path": ["images", "upload"] } } },
+        { "name": "Health (no auth)", "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/health", "host": ["{{base_url}}"], "path": ["health"] } } }
+      ]
+    }
+  ]
+}</pre>
+  </div>
+</section>
+
+<section id="ref-auth"><h2><span class="icon">🔑</span> ۴. مرجع — Auth</h2><table><tr><th>متد</th><th>مسیر</th><th>توضیح</th></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/auth/register</code></td><td>ثبت‌نام</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/auth/login</code></td><td>ورود + auto-token</td></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/auth/me</code></td><td>کاربر جاری</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/auth/logout</code></td><td>خروج</td></tr></table></section>
+
+<section id="ref-pages"><h2><span class="icon">📄</span> ۵. مرجع — Pages</h2><table><tr><th>متد</th><th>مسیر</th><th>نقش</th><th>توضیح</th></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/pages</code></td><td>همه</td><td>لیست</td></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/pages/:id</code></td><td>همه</td><td>صفحه + ویجت‌ها</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/pages</code></td><td>designer+</td><td>ایجاد (auto page_id)</td></tr><tr><td><span class="m m-PUT">PUT</span></td><td><code>/pages/:id</code></td><td>designer+</td><td>ویرایش</td></tr><tr><td><span class="m m-DELETE">DEL</span></td><td><code>/pages/:id</code></td><td>designer+</td><td>حذف</td></tr></table></section>
+
+<section id="ref-alarms"><h2><span class="icon">🚨</span> ۶. مرجع — Alarms</h2><table><tr><th>متد</th><th>مسیر</th><th>نقش</th><th>توضیح</th></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/alarms</code></td><td>همه</td><td>لیست + فیلتر</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/alarms</code></td><td>designer+</td><td>ایجاد</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/alarms/acknowledge</code></td><td>همه</td><td>تأیید</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/alarms/acknowledge-all</code></td><td>admin</td><td>تأیید همه</td></tr><tr><td><span class="m m-PUT">PUT</span></td><td><code>/alarms/:id</code></td><td>designer+</td><td>ویرایش</td></tr><tr><td><span class="m m-DELETE">DEL</span></td><td><code>/alarms/:id</code></td><td>admin</td><td>حذف</td></tr></table></section>
+
+<section id="ref-admin"><h2><span class="icon">👥</span> ۷. مرجع — Admin</h2><table><tr><th>متد</th><th>مسیر</th><th>توضیح</th></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/admin/users</code></td><td>لیست کاربران</td></tr><tr><td><span class="m m-PUT">PUT</span></td><td><code>/admin/users</code></td><td>تغییر نقش/وضعیت</td></tr><tr><td><span class="m m-DELETE">DEL</span></td><td><code>/admin/users/:id</code></td><td>حذف کاربر</td></tr></table></section>
+
+<section id="ref-ds"><h2><span class="icon">📡</span> ۸. مرجع — Data Sources</h2><table><tr><th>متد</th><th>مسیر</th><th>نقش</th><th>توضیح</th></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/datasources</code></td><td>همه</td><td>لیست</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/datasources</code></td><td>designer+</td><td>ایجاد</td></tr><tr><td><span class="m m-PUT">PUT</span></td><td><code>/datasources/:id</code></td><td>designer+</td><td>ویرایش</td></tr><tr><td><span class="m m-DELETE">DEL</span></td><td><code>/datasources/:id</code></td><td>admin</td><td>حذف</td></tr></table></section>
+
+<section id="ref-data"><h2><span class="icon">📊</span> ۹. مرجع — Data</h2><table><tr><th>متد</th><th>مسیر</th><th>توضیح</th></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/data/write</code></td><td>نوشتن مقدار</td></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/data/history</code></td><td>تاریخچه</td></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/data/latest</code></td><td>آخرین مقادیر</td></tr></table></section>
+
+<section id="ref-other"><h2><span class="icon">🧩</span> ۱۰. مرجع — سایر</h2><table><tr><th>متد</th><th>مسیر</th><th>توضیح</th></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/tags</code></td><td>لیست تگ‌ها</td></tr><tr><td><span class="m m-POST">POST</span></td><td><code>/images/upload</code></td><td>آپلود تصویر</td></tr><tr><td><span class="m m-GET">GET</span></td><td><code>/health</code></td><td>سلامت (بدون auth)</td></tr></table></section>
+
+<!-- WEBSOCKET REFERENCE -->
+<section id="ref-ws">
+  <h2><span class="icon">🌐</span> ۱۱. مرجع — WebSocket <span class="new-badge">اصلاح‌شده</span></h2>
+
+  <div class="note warning">
+    <div class="note-title">⚠️ محدودیت Postman</div>
+    Postman پشتیبانی محدودی از WebSocket دارد. برای تست کامل از مرورگر، <code>wscat</code>، یا کتابخانه‌های JS استفاده کنید. در زیر مثال‌های آماده آورده شده است.
+  </div>
+
+  <h3>URL اتصال</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button><pre>ws://localhost:3000/ws</pre></div>
+
+  <h3>جدول پیام‌ها (بر اساس کد واقعی websocket.js)</h3>
+  <table>
+    <tr><th>جهت</th><th>type</th><th>توضیح</th></tr>
+    <tr><td>← server</td><td><code>connected</code></td><td>خوش‌آمد هنگام اتصال</td></tr>
+    <tr><td>← server</td><td><code>auth_success</code></td><td>احراز هویت موفق</td></tr>
+    <tr><td>← server</td><td><code>auth_failed</code></td><td>احراز هویت ناموفق</td></tr>
+    <tr><td>← server</td><td><code>subscribed</code></td><td>اشتراک صفحه موفق</td></tr>
+    <tr><td>← server</td><td><code>unsubscribed</code></td><td>لغو اشتراک</td></tr>
+    <tr><td>← server</td><td><code>data_batch</code></td><td>دسته تغییرات (هر ۲۰۰ms)</td></tr>
+    <tr><td>← server</td><td><code>write_ack</code></td><td>تأیید نوشتن</td></tr>
+    <tr><td>← server</td><td><code>pong</code></td><td>پاسخ ping</td></tr>
+    <tr><td>← server</td><td><code>error</code></td><td>خطا</td></tr>
+    <tr><td>client →</td><td><code>auth</code></td><td>احراز هویت با JWT</td></tr>
+    <tr><td>client →</td><td><code>subscribe_page</code></td><td>اشتراک در صفحه</td></tr>
+    <tr><td>client →</td><td><code>unsubscribe</code></td><td>لغو اشتراک</td></tr>
+    <tr><td>client →</td><td><code>write</code></td><td>نوشتن مقدار</td></tr>
+    <tr><td>client →</td><td><code>ping</code></td><td>Heartbeat</td></tr>
+  </table>
+
+  <h3>مثال wscat (ترمینال)</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre># نصب
+npm install -g wscat
+
+# اتصال
+wscat -c ws://localhost:3000/ws
+
+# سپس این پیام‌ها را بفرستید:
+{"type":"auth","token":"YOUR_JWT_TOKEN"}
+{"type":"subscribe_page","pageId":"YOUR_PAGE_UUID"}
+{"type":"write","widgetId":"widget-1","value":75}
+{"type":"ping"}
+{"type":"unsubscribe"}</pre></div>
+
+  <h3>مثال JavaScript کامل</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>const ws = new WebSocket('ws://localhost:3000/ws');
+
+ws.onopen = () => {
+  ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_JWT_TOKEN' }));
+};
+
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+  switch (msg.type) {
+    case 'connected': console.log('✅ Connected'); break;
+    case 'auth_success':
+      console.log('✅ Auth:', msg.userId);
+      ws.send(JSON.stringify({ type: 'subscribe_page', pageId: 'YOUR_PAGE_UUID' }));
+      break;
+    case 'subscribed':
+      console.log(`📥 ${msg.title}: ${msg.boundWidgets}/${msg.widgetCount} bound`);
+      break;
+    case 'data_batch':
+      msg.updates.forEach(u => console.log(`${u.widgetId}: ${u.value} [${u.quality}]`));
+      break;
+    case 'write_ack': console.log('✍️ ACK:', msg.widgetId); break;
+    case 'error': console.error('❌', msg.message); break;
+  }
+};
+
+// Heartbeat
+setInterval(() => {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
+}, 30000);</pre></div>
+
+  <h3>نکات مهم</h3>
+  <ul>
+    <li>اشتراک بر اساس <strong>صفحه</strong> است (<code>subscribe_page</code>)، نه ویجت تکی</li>
+    <li>ویجت‌ها باید <code>boundTagId</code> داشته باشند تا داده دریافت کنند</li>
+    <li>پس از subscribe، مقادیر کش‌شده با <code>cached: true</code> ارسال می‌شوند</li>
+    <li>Batch interval: <strong>۲۰۰ میلی‌ثانیه</strong></li>
+    <li>WebSocket شبیه‌سازی نمی‌کند — فقط relay از Tag Engine</li>
+  </ul>
+</section>
+
+<section id="scripts">
+  <h2><span class="icon">🧪</span> ۱۲. Test Scripts</h2>
+  <h4>Login — ذخیره token</h4>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>var res = pm.response.json();
+if (res.token) { pm.collectionVariables.set('token', res.token); }
+pm.test('login ok', function(){ pm.response.to.have.status(200); });</pre></div>
+  <h4>Create Page — ذخیره page_id</h4>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>var r = pm.response.json();
+if (r.id) { pm.collectionVariables.set('page_id', r.id); }</pre></div>
+  <h4>Create Data Source — ذخیره ds_id</h4>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>var r = pm.response.json();
+if (r.id) { pm.collectionVariables.set('ds_id', r.id); }</pre></div>
+</section>
+
+<section id="tips">
+  <h2><span class="icon">💡</span> ۱۳. نکات</h2>
+  <ul>
+    <li>ترتیب Runner: <code>Login → Create Page → Create Alarm → Acknowledge → ...</code></li>
+    <li>پورت پیش‌فرض: <code>3000</code></li>
+    <li>Rate limit auth: ۲۰ درخواست در ۱۵ دقیقه</li>
+    <li>برای WebSocket از <code>wscat</code> یا مرورگر استفاده کنید</li>
+    <li>مکانیزم subscribe: <code>subscribe_page</code> با <code>pageId</code> (نه widgetIds)</li>
+    <li>ویجت‌های بدون <code>boundTagId</code> داده دریافت نمی‌کنند</li>
+  </ul>
+</section>
+
+<footer>📦 Postman Collection — SCADA Backend API v2 | ۲۰۲۶-۰۸-۱۵</footer>
+</main>
+
+<button class="back-to-top" id="backToTop">↑</button>
+
+<script>
+function openSidebar(){document.getElementById('sidebar').classList.add('open');document.getElementById('overlay').classList.add('active');document.body.classList.add('sidebar-open')}
+function closeSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('overlay').classList.remove('active');document.body.classList.remove('sidebar-open')}
+function toggleSidebar(){document.getElementById('sidebar').classList.contains('open')?closeSidebar():openSidebar()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSidebar()});
+document.querySelectorAll('.copy-btn').forEach(b=>b.addEventListener('click',function(){navigator.clipboard.writeText(this.parentElement.querySelector('pre').innerText).then(()=>{this.textContent='کپی شد!';setTimeout(()=>this.textContent='کپی',2000)})}));
+const secs=document.querySelectorAll('section[id]'),links=document.querySelectorAll('.nav-link'),bt=document.getElementById('backToTop');
+window.addEventListener('scroll',()=>{let c='';secs.forEach(s=>{if(pageYOffset>=s.offsetTop-100)c=s.id});links.forEach(l=>{l.classList.toggle('active',l.getAttribute('href')==='#'+c)});bt.classList.toggle('visible',pageYOffset>500)});
+links.forEach(l=>l.addEventListener('click',()=>{if(innerWidth<=900)closeSidebar()}));
+document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',function(e){e.preventDefault();const t=document.querySelector(this.getAttribute('href'));if(t)t.scrollIntoView({behavior:'smooth'})}));
+addEventListener('resize',()=>{if(innerWidth>900)closeSidebar()});
+bt.addEventListener('click',()=>scrollTo({top:0,behavior:'smooth'}));
+</script>
+</body>
+</html>

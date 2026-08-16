@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مستندات API سیستم SCADA (v2)</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazir-font@v30.1.0/dist/font-face.css" rel="stylesheet" type="text/css" />
+<style>
+:root{--bg:#0f172a;--bg2:#1e293b;--bg3:#334155;--txt:#e2e8f0;--txt2:#94a3b8;--mut:#64748b;--brd:#334155;--acc:#3b82f6;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;--info:#06b6d4;--pur:#8b5cf6;--pink:#ec4899;--code:#0b1220;--sw:280px;--sh:0 4px 6px -1px rgba(0,0,0,.3)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Vazir',Tahoma,sans-serif;background:var(--bg);color:var(--txt);line-height:1.8;font-size:15px;overflow-x:hidden}
+body.sidebar-open{overflow:hidden}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:var(--bg2)}::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:5px}
+.sidebar{position:fixed;top:0;right:0;width:var(--sw);height:100vh;background:var(--bg2);border-left:1px solid var(--brd);overflow-y:auto;padding:20px 0;z-index:100;transition:transform .3s}
+.sidebar-header{padding:0 20px 20px;border-bottom:1px solid var(--brd);margin-bottom:20px;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:bold;color:var(--acc)}
+.logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--acc),var(--pur));border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px}
+.sidebar-subtitle{font-size:12px;color:var(--mut);margin-top:4px}
+.sidebar-close{display:none;background:0 0;border:none;color:var(--txt2);font-size:24px;cursor:pointer;line-height:1}
+.sidebar-close:hover{color:var(--err)}
+.nav-section{padding:8px 20px 4px;font-size:11px;color:var(--mut);font-weight:600;letter-spacing:1px}
+.nav-link{display:block;padding:8px 20px;color:var(--txt2);text-decoration:none;font-size:14px;border-right:3px solid transparent;transition:.2s}
+.nav-link:hover{background:var(--bg3);color:var(--txt);border-right-color:var(--acc)}
+.nav-link.active{background:var(--bg3);color:var(--acc);border-right-color:var(--acc)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;opacity:0;visibility:hidden;transition:.3s}
+.overlay.active{opacity:1;visibility:visible}
+.mobile-menu-btn{position:fixed;top:15px;right:15px;z-index:90;background:var(--acc);color:#fff;border:none;width:44px;height:44px;border-radius:8px;font-size:20px;cursor:pointer;box-shadow:var(--sh);display:none;align-items:center;justify-content:center}
+body.sidebar-open .mobile-menu-btn{display:none!important;pointer-events:none!important;opacity:0;visibility:hidden}
+.main-content{margin-right:var(--sw);padding:40px 60px;max-width:calc(100% - var(--sw))}
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#7c3aed 50%,#ec4899 100%);border-radius:16px;padding:50px 40px;margin-bottom:40px;position:relative;overflow:hidden;box-shadow:var(--sh)}
+.hero h1{font-size:36px;color:#fff;margin-bottom:12px}
+.hero p{font-size:16px;color:rgba(255,255,255,.9)}
+.hero-badges{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap}
+.hero-badge{background:rgba(255,255,255,.15);backdrop-filter:blur(10px);padding:6px 14px;border-radius:20px;font-size:13px;color:#fff;border:1px solid rgba(255,255,255,.2)}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-bottom:40px}
+.info-card{background:var(--bg2);border:1px solid var(--brd);border-radius:12px;padding:20px;transition:.3s}
+.info-card:hover{border-color:var(--acc);transform:translateY(-2px);box-shadow:var(--sh)}
+.info-card-title{font-size:12px;color:var(--mut);margin-bottom:8px;letter-spacing:1px}
+.info-card-value{font-size:15px;font-family:Consolas,Monaco,monospace;direction:ltr;text-align:left;word-break:break-all}
+section{background:var(--bg2);border:1px solid var(--brd);border-radius:16px;padding:30px;margin-bottom:30px;scroll-margin-top:20px}
+section h2{font-size:24px;margin-bottom:20px;padding-bottom:12px;border-bottom:2px solid var(--brd);display:flex;align-items:center;gap:12px}
+section h2 .icon{width:36px;height:36px;border-radius:8px;background:var(--acc);display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px}
+section h3{font-size:18px;margin:24px 0 12px}
+section h4{font-size:15px;margin:16px 0 8px;color:var(--txt2)}
+.endpoint{background:var(--bg3);border:1px solid var(--brd);border-radius:12px;padding:20px;margin:20px 0;transition:.2s}
+.endpoint:hover{border-color:var(--acc)}
+.endpoint-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.method-badge{padding:4px 12px;border-radius:6px;font-size:12px;font-weight:bold;font-family:Consolas,monospace;letter-spacing:1px;min-width:60px;text-align:center;color:#fff}
+.method-GET{background:var(--ok)}.method-POST{background:var(--acc)}.method-PUT{background:var(--warn)}.method-DELETE{background:var(--err)}
+.endpoint-path{font-family:Consolas,monospace;font-size:16px;direction:ltr;text-align:left;flex:1}
+.access-badge{padding:3px 10px;border-radius:4px;font-size:11px}
+.access-public{background:rgba(16,185,129,.2);color:#6ee7b7;border:1px solid rgba(16,185,129,.3)}
+.access-auth{background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid rgba(59,130,246,.3)}
+.access-designer{background:rgba(245,158,11,.2);color:#fcd34d;border:1px solid rgba(245,158,11,.3)}
+.access-admin{background:rgba(239,68,68,.2);color:#fca5a5;border:1px solid rgba(239,68,68,.3)}
+.code-block{background:var(--code);border:1px solid var(--brd);border-radius:8px;padding:16px;margin:12px 0;direction:ltr;text-align:left;font-family:Consolas,Monaco,monospace;font-size:13px;overflow-x:auto;position:relative;line-height:1.6}
+.code-block pre{margin:0;white-space:pre;color:#cbd5e1}
+.copy-btn{position:absolute;top:8px;left:8px;background:var(--bg3);border:1px solid var(--brd);color:var(--txt2);padding:4px 10px;border-radius:4px;font-size:11px;cursor:pointer;font-family:'Vazir',sans-serif}
+.copy-btn:hover{background:var(--acc);color:#fff}
+.json-key{color:#93c5fd}.json-string{color:#86efac}.json-number{color:#fcd34d}.json-boolean{color:#c4b5fd}.json-null{color:#f87171}.json-comment{color:#64748b;font-style:italic}
+table{width:100%;border-collapse:collapse;margin:12px 0;background:var(--bg3);border-radius:8px;overflow:hidden}
+th,td{padding:12px 16px;text-align:right;border-bottom:1px solid var(--brd)}
+th{background:var(--bg);color:var(--acc);font-weight:600;font-size:13px}
+td{font-size:14px}
+tr:last-child td{border-bottom:none}
+td code,p code,li code{background:var(--code);padding:2px 6px;border-radius:4px;font-size:12px;color:#fcd34d;border:1px solid var(--brd);direction:ltr;display:inline-block;font-family:Consolas,monospace}
+.note{background:rgba(59,130,246,.1);border-right:4px solid var(--acc);padding:14px 18px;border-radius:8px;margin:16px 0;font-size:14px}
+.note.warning{background:rgba(245,158,11,.1);border-right-color:var(--warn)}
+.note.danger{background:rgba(239,68,68,.1);border-right-color:var(--err)}
+.note.success{background:rgba(16,185,129,.1);border-right-color:var(--ok)}
+.note-title{font-weight:bold;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+ul,ol{padding-right:24px;margin:8px 0}li{margin:6px 0}
+.status-200{color:var(--ok);font-weight:bold}.status-400{color:var(--warn);font-weight:bold}.status-401{color:var(--err);font-weight:bold}.status-403{color:var(--pink);font-weight:bold}.status-404{color:var(--mut);font-weight:bold}.status-500{color:var(--err);font-weight:bold}
+.role-tag{display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:500}
+.role-viewer{background:rgba(16,185,129,.2);color:#6ee7b7}
+.role-designer{background:rgba(245,158,11,.2);color:#fcd34d}
+.role-admin{background:rgba(239,68,68,.2);color:#fca5a5}
+.ws-msg-type{display:inline-block;padding:3px 10px;border-radius:5px;font-size:12px;font-family:Consolas,monospace;font-weight:600;margin:2px}
+.ws-client{background:rgba(59,130,246,.2);color:#93c5fd}
+.ws-server{background:rgba(16,185,129,.2);color:#6ee7b7}
+.ws-event{background:rgba(139,92,246,.2);color:#c4b5fd}
+.corrected-badge{background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;margin-right:8px}
+.back-to-top{position:fixed;bottom:30px;left:30px;background:var(--acc);color:#fff;border:none;width:48px;height:48px;border-radius:50%;cursor:pointer;font-size:20px;box-shadow:var(--sh);opacity:0;pointer-events:none;transition:.3s;z-index:50}
+.back-to-top.visible{opacity:1;pointer-events:auto}
+footer{text-align:center;padding:30px;color:var(--mut);font-size:13px;border-top:1px solid var(--brd);margin-top:40px}
+@media(max-width:900px){.sidebar{transform:translateX(100%)}.sidebar.open{transform:translateX(0);box-shadow:-10px 0 30px rgba(0,0,0,.5)}.sidebar-close{display:block}.main-content{margin-right:0;max-width:100%;padding:20px;padding-top:70px}.mobile-menu-btn{display:flex}.hero h1{font-size:26px}.hero{padding:30px 20px}section{padding:20px}}
+@media(min-width:901px){.mobile-menu-btn,.overlay,.sidebar-close{display:none!important;visibility:hidden;pointer-events:none}.sidebar{transform:translateX(0)!important}}
+</style>
+</head>
+<body>
+
+<button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+<div class="overlay" id="overlay" onclick="closeSidebar()"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="logo"><div class="logo-icon">⚡</div><div>SCADA API<div class="sidebar-subtitle">نسخه 2.0 • اصلاح‌شده</div></div></div>
+    <button class="sidebar-close" onclick="closeSidebar()">✕</button>
+  </div>
+  <div class="nav-section">شروع</div>
+  <a href="#overview" class="nav-link">🏗 نمای کلی و معماری</a>
+  <a href="#auth-jwt" class="nav-link">🔐 احراز هویت (JWT)</a>
+  <a href="#models" class="nav-link">📦 مدل‌های داده</a>
+  <div class="nav-section">Endpoints</div>
+  <a href="#endpoints-auth" class="nav-link">🔑 Auth</a>
+  <a href="#endpoints-pages" class="nav-link">📄 Pages</a>
+  <a href="#endpoints-alarms" class="nav-link">🚨 Alarms</a>
+  <a href="#endpoints-users" class="nav-link">👥 Admin Users</a>
+  <a href="#endpoints-datasources" class="nav-link">📡 Data Sources</a>
+  <a href="#endpoints-data" class="nav-link">📊 Data</a>
+  <a href="#endpoints-tags" class="nav-link">🏷 Tags</a>
+  <a href="#endpoints-images" class="nav-link">🖼 Images</a>
+  <a href="#endpoints-health" class="nav-link">💚 Health</a>
+  <div class="nav-section">Real-time</div>
+  <a href="#websocket" class="nav-link">🌐 WebSocket <span class="corrected-badge">اصلاح‌شده</span></a>
+  <a href="#ws-auth" class="nav-link">🔐 اتصال و احراز هویت</a>
+  <a href="#ws-subscribe" class="nav-link">📥 اشتراک صفحه</a>
+  <a href="#ws-data" class="nav-link">📊 دریافت داده</a>
+  <a href="#ws-write" class="nav-link">✍️ نوشتن مقدار</a>
+  <a href="#ws-tagengine" class="nav-link">⚙️ Tag Engine</a>
+  <div class="nav-section">تکمیلی</div>
+  <a href="#errors" class="nav-link">❌ کدهای خطا</a>
+  <a href="#rate-limit" class="nav-link">⏱ Rate Limiting</a>
+  <a href="#examples" class="nav-link">📚 مثال‌ها</a>
+  <a href="#flutter-config" class="nav-link">🔧 پیکربندی Flutter</a>
+</aside>
+
+<main class="main-content">
+
+<div class="hero">
+  <h1>📘 مستندات کامل API سیستم SCADA</h1>
+  <p>راهنمای جامع REST API و WebSocket بک‌اند Node.js — نسخه اصلاح‌شده بر اساس کد واقعی</p>
+  <div class="hero-badges">
+    <span class="hero-badge">⚡ Node.js + Express</span>
+    <span class="hero-badge">🐘 PostgreSQL</span>
+    <span class="hero-badge">🔐 JWT Auth</span>
+    <span class="hero-badge">🌐 WebSocket (Page-based)</span>
+    <span class="hero-badge">📡 MQTT / Modbus / OPC UA</span>
+  </div>
+</div>
+
+<div class="info-grid">
+  <div class="info-card"><div class="info-card-title">Base URL</div><div class="info-card-value">http://localhost:3000/api</div></div>
+  <div class="info-card"><div class="info-card-title">WebSocket</div><div class="info-card-value">ws://localhost:3000/ws</div></div>
+  <div class="info-card"><div class="info-card-title">پروتکل</div><div class="info-card-value">HTTP/1.1 • JSON • REST</div></div>
+  <div class="info-card"><div class="info-card-title">Batch Interval</div><div class="info-card-value">200ms (WebSocket)</div></div>
+</div>
+
+<!-- OVERVIEW -->
+<section id="overview">
+  <h2><span class="icon">🏗</span> ۱. نمای کلی و معماری</h2>
+  <p>سیستم SCADA شامل یک فرانت‌اند Flutter و یک بک‌اند Node.js/Express با پایگاه داده PostgreSQL است.</p>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>Tag Engine (Simulation / MQTT / Modbus TCP / OPC UA)
+         ↓ onData callback
+   WebSocket Server (relay-only, NO simulation)
+         ↓ filter per client page → batch (200ms)
+  Flutter Client ←→ REST API</pre></div>
+
+  <div class="note danger">
+    <div class="note-title">⚠️ نکته مهم معماری</div>
+    WebSocket <strong>هیچ شبیه‌سازی انجام نمی‌دهد</strong>. فقط داده‌های Tag Engine را relay می‌کند.
+    اشتراک بر اساس <strong>صفحه (page)</strong> است و ویجت‌ها باید <code>boundTagId</code> داشته باشند.
+  </div>
+
+  <h3>نقش‌های کاربری</h3>
+  <table>
+    <tr><th>نقش</th><th>دسترسی‌ها</th></tr>
+    <tr><td><span class="role-tag role-viewer">viewer</span></td><td>فقط مشاهده صفحات و آلارم‌ها، تأیید آلارم</td></tr>
+    <tr><td><span class="role-tag role-designer">designer</span></td><td>viewer + ساخت/ویرایش/حذف صفحات، ویجت‌ها و آلارم‌ها</td></tr>
+    <tr><td><span class="role-tag role-admin">admin</span></td><td>همه دسترسی‌ها + مدیریت کاربران، حذف، ack-all</td></tr>
+  </table>
+  <div class="note success"><div class="note-title">💡</div>اولین کاربر ثبت‌نام‌شده به صورت خودکار <code>admin</code> می‌شود.</div>
+</section>
+
+<!-- AUTH -->
+<section id="auth-jwt">
+  <h2><span class="icon">🔐</span> ۲. احراز هویت (JWT)</h2>
+  <p>همه endpoints به جز <code>/api/auth/login</code> و <code>/api/auth/register</code> نیاز به هدر احراز هویت دارند:</p>
+  <div class="code-block"><button class="copy-btn">کپی</button><pre>Authorization: Bearer &lt;JWT_TOKEN&gt;</pre></div>
+  <h4>مشخصات توکن</h4>
+  <ul>
+    <li><strong>مدت اعتبار:</strong> ۲۴ ساعت (<code>JWT_EXPIRES_IN</code>)</li>
+    <li><strong>Payload:</strong> <code>{ userId, username, role }</code></li>
+    <li><strong>حداقل JWT_SECRET:</strong> ۳۲ کاراکتر</li>
+  </ul>
+</section>
+
+<!-- MODELS -->
+<section id="models">
+  <h2><span class="icon">📦</span> ۳. مدل‌های داده</h2>
+  <h3>۳.۱ User</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"id"</span>: <span class="json-string">"uuid"</span>,
+  <span class="json-key">"username"</span>: <span class="json-string">"string"</span>,
+  <span class="json-key">"email"</span>: <span class="json-string">"string"</span>,
+  <span class="json-key">"role"</span>: <span class="json-string">"viewer | designer | admin"</span>,
+  <span class="json-key">"displayName"</span>: <span class="json-string">"string"</span>,
+  <span class="json-key">"isActive"</span>: <span class="json-boolean">true</span>,
+  <span class="json-key">"createdAt"</span>: <span class="json-string">"ISO8601"</span>
+}</pre></div>
+  <h3>۳.۲ ScadaPage</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"id"</span>: <span class="json-string">"uuid"</span>,
+  <span class="json-key">"title"</span>: <span class="json-string">"string"</span>,
+  <span class="json-key">"backgroundColor"</span>: <span class="json-string">"#hex"</span>,
+  <span class="json-key">"width"</span>: <span class="json-number">1920</span>,
+  <span class="json-key">"height"</span>: <span class="json-number">1080</span>,
+  <span class="json-key">"widgets"</span>: [ <span class="json-comment">/* ScadaWidget[] */</span> ],
+  <span class="json-key">"theme"</span>: <span class="json-string">"dark"</span>,
+  <span class="json-key">"isPublished"</span>: <span class="json-boolean">false</span>
+}</pre></div>
+  <h3>۳.۳ AlarmLog</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"id"</span>: <span class="json-number">1</span>,
+  <span class="json-key">"pageId"</span>: <span class="json-string">"uuid"</span>,
+  <span class="json-key">"widgetId"</span>: <span class="json-string">"uuid"</span>,
+  <span class="json-key">"alarmType"</span>: <span class="json-string">"high | low | highHigh | lowLow"</span>,
+  <span class="json-key">"value"</span>: <span class="json-number">95.5</span>,
+  <span class="json-key">"threshold"</span>: <span class="json-number">80.0</span>,
+  <span class="json-key">"acknowledged"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"createdAt"</span>: <span class="json-string">"ISO8601"</span>
+}</pre></div>
+</section>
+
+<!-- AUTH ENDPOINTS -->
+<section id="endpoints-auth">
+  <h2><span class="icon">🔑</span> ۴. Endpoints — Auth</h2>
+  <div class="endpoint">
+    <div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/auth/register</span><span class="access-badge access-public">عمومی</span></div>
+    <h4>ثبت‌نام</h4>
+    <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"username"</span>: <span class="json-string">"admin"</span>, <span class="json-key">"email"</span>: <span class="json-string">"admin@test.com"</span>, <span class="json-key">"password"</span>: <span class="json-string">"12345678"</span>, <span class="json-key">"displayName"</span>: <span class="json-string">"Admin"</span> }</pre></div>
+    <table><tr><th>کد</th><th>دلیل</th></tr>
+    <tr><td><span class="status-400">400</span></td><td>فیلدهای ناقص / اعتبارسنجی ناموفق</td></tr>
+    <tr><td><span class="status-400">409</span></td><td>نام کاربری یا ایمیل تکراری</td></tr></table>
+  </div>
+  <div class="endpoint">
+    <div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/auth/login</span><span class="access-badge access-public">عمومی</span></div>
+    <h4>ورود</h4>
+    <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"username"</span>: <span class="json-string">"admin"</span>, <span class="json-key">"password"</span>: <span class="json-string">"12345678"</span> }</pre></div>
+    <h4>Response (200):</h4>
+    <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"token"</span>: <span class="json-string">"eyJhbGc..."</span>, <span class="json-key">"user"</span>: { <span class="json-comment">/* User */</span> } }</pre></div>
+  </div>
+  <div class="endpoint">
+    <div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/auth/me</span><span class="access-badge access-auth">Bearer</span></div>
+    <h4>کاربر جاری</h4>
+  </div>
+  <div class="endpoint">
+    <div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/auth/logout</span><span class="access-badge access-auth">Bearer</span></div>
+    <h4>خروج</h4>
+  </div>
+</section>
+
+<!-- PAGES -->
+<section id="endpoints-pages">
+  <h2><span class="icon">📄</span> ۵. Endpoints — Pages</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/pages</span><span class="access-badge access-auth">Bearer</span></div><h4>لیست صفحات</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/pages/:id</span><span class="access-badge access-auth">Bearer</span></div><h4>صفحه + ویجت‌ها</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/pages</span><span class="access-badge access-designer">designer+</span></div><h4>ایجاد صفحه</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-PUT">PUT</span><span class="endpoint-path">/api/pages/:id</span><span class="access-badge access-designer">designer+</span></div><h4>به‌روزرسانی</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-DELETE">DELETE</span><span class="endpoint-path">/api/pages/:id</span><span class="access-badge access-designer">designer+</span></div><h4>حذف (آلارم‌های مرتبط هم حذف می‌شوند)</h4></div>
+</section>
+
+<!-- ALARMS -->
+<section id="endpoints-alarms">
+  <h2><span class="icon">🚨</span> ۶. Endpoints — Alarms</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/alarms?pageId=&limit=100</span><span class="access-badge access-auth">Bearer</span></div><h4>لیست آلارم‌ها</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/alarms</span><span class="access-badge access-designer">designer+</span></div><h4>ایجاد آلارم</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/alarms/acknowledge</span><span class="access-badge access-auth">Bearer</span></div><h4>تأیید آلارم</h4>
+    <div class="code-block"><button class="copy-btn">کپی</button><pre>{ <span class="json-key">"alarmId"</span>: <span class="json-number">1</span> }</pre></div></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/alarms/acknowledge-all</span><span class="access-badge access-admin">admin</span></div><h4>تأیید همه</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-PUT">PUT</span><span class="endpoint-path">/api/alarms/:id</span><span class="access-badge access-designer">designer+</span></div><h4>ویرایش</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-DELETE">DELETE</span><span class="endpoint-path">/api/alarms/:id</span><span class="access-badge access-admin">admin</span></div><h4>حذف</h4></div>
+</section>
+
+<!-- USERS -->
+<section id="endpoints-users">
+  <h2><span class="icon">👥</span> ۷. Endpoints — Admin Users</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/admin/users</span><span class="access-badge access-admin">admin</span></div><h4>لیست کاربران</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-PUT">PUT</span><span class="endpoint-path">/api/admin/users</span><span class="access-badge access-admin">admin</span></div><h4>به‌روزرسانی نقش/وضعیت</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-DELETE">DELETE</span><span class="endpoint-path">/api/admin/users/:id</span><span class="access-badge access-admin">admin</span></div><h4>حذف کاربر</h4></div>
+</section>
+
+<!-- DATASOURCES -->
+<section id="endpoints-datasources">
+  <h2><span class="icon">📡</span> ۸. Endpoints — Data Sources</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/datasources</span><span class="access-badge access-auth">Bearer</span></div><h4>لیست</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/datasources</span><span class="access-badge access-designer">designer+</span></div><h4>ایجاد</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-PUT">PUT</span><span class="endpoint-path">/api/datasources/:id</span><span class="access-badge access-designer">designer+</span></div><h4>ویرایش</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-DELETE">DELETE</span><span class="endpoint-path">/api/datasources/:id</span><span class="access-badge access-admin">admin</span></div><h4>حذف</h4></div>
+</section>
+
+<!-- DATA -->
+<section id="endpoints-data">
+  <h2><span class="icon">📊</span> ۹. Endpoints — Data</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/data/write</span><span class="access-badge access-auth">Bearer</span></div><h4>نوشتن مقدار</h4>
+    <div class="code-block"><button class="copy-btn">کپی</button><pre>{ <span class="json-key">"tagId"</span>: <span class="json-string">"tag-001"</span>, <span class="json-key">"widgetId"</span>: <span class="json-string">"uuid"</span>, <span class="json-key">"value"</span>: <span class="json-number">75.0</span> }</pre></div></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/data/history?tagName=&from=&to=&limit=100</span><span class="access-badge access-auth">Bearer</span></div><h4>تاریخچه</h4></div>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/data/latest?tags=tag1,tag2</span><span class="access-badge access-auth">Bearer</span></div><h4>آخرین مقادیر</h4></div>
+</section>
+
+<!-- TAGS -->
+<section id="endpoints-tags">
+  <h2><span class="icon">🏷</span> ۱۰. Endpoints — Tags</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/tags?page=1&limit=50&group=&protocol=&active=&search=</span><span class="access-badge access-auth">Bearer</span></div><h4>لیست تگ‌ها با فیلتر و صفحه‌بندی</h4></div>
+</section>
+
+<!-- IMAGES -->
+<section id="endpoints-images">
+  <h2><span class="icon">🖼</span> ۱۱. Endpoints — Images</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-POST">POST</span><span class="endpoint-path">/api/images/upload</span><span class="access-badge access-auth">Bearer</span></div><h4>آپلود تصویر Base64</h4>
+    <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"filename"</span>: <span class="json-string">"img.png"</span>, <span class="json-key">"data"</span>: <span class="json-string">"base64..."</span>, <span class="json-key">"widgetId"</span>: <span class="json-string">"uuid"</span>, <span class="json-key">"stateKey"</span>: <span class="json-string">"normal"</span> }</pre></div></div>
+</section>
+
+<!-- HEALTH -->
+<section id="endpoints-health">
+  <h2><span class="icon">💚</span> ۱۲. Endpoints — Health</h2>
+  <div class="endpoint"><div class="endpoint-header"><span class="method-badge method-GET">GET</span><span class="endpoint-path">/api/health</span><span class="access-badge access-public">عمومی</span></div><h4>Health Check</h4>
+    <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"status"</span>: <span class="json-string">"ok"</span>, <span class="json-key">"timestamp"</span>: <span class="json-string">"ISO8601"</span>, <span class="json-key">"uptime"</span>: <span class="json-number">3600</span>, <span class="json-key">"database"</span>: <span class="json-string">"connected"</span> }</pre></div></div>
+</section>
+
+<!-- ============ WEBSOCKET (اصلاح‌شده بر اساس کد واقعی) ============ -->
+<section id="websocket">
+  <h2><span class="icon">🌐</span> ۱۳. WebSocket API <span class="corrected-badge">اصلاح‌شده از کد واقعی</span></h2>
+  <p><strong>URL:</strong> <code>ws://localhost:3000/ws</code></p>
+  <p><strong>معماری:</strong> Tag Engine → callback → WebSocket → فیلتر per client → batch (هر ۲۰۰ms) → clients</p>
+
+  <div class="note danger">
+    <div class="note-title">⚠️ تفاوت مهم با README قبلی</div>
+    <ul>
+      <li>❌ README می‌گفت: <code>{ "type": "subscribe", "widgetIds": [...] }</code></li>
+      <li>✅ کد واقعی: <code>{ "type": "subscribe_page", "pageId": "..." }</code></li>
+      <li>اشتراک بر اساس <strong>صفحه</strong> است، نه ویجت‌های تکی</li>
+      <li>ویجت‌ها باید <code>boundTagId</code> داشته باشند تا داده دریافت کنند</li>
+      <li>WebSocket هیچ شبیه‌سازی انجام نمی‌دهد (relay-only)</li>
+    </ul>
+  </div>
+</section>
+
+<section id="ws-auth">
+  <h2><span class="icon">🔐</span> ۱۳.۱ اتصال و احراز هویت</h2>
+
+  <h4>پیام خوش‌آمد (خودکار هنگام اتصال)</h4>
+  <span class="ws-msg-type ws-server">server → client</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"type"</span>: <span class="json-string">"connected"</span>,
+  <span class="json-key">"message"</span>: <span class="json-string">"Connected to SCADA WebSocket server"</span>,
+  <span class="json-key">"serverTime"</span>: <span class="json-string">"2026-08-15T10:00:00.000Z"</span>
+}</pre></div>
+
+  <h4>احراز هویت</h4>
+  <span class="ws-msg-type ws-client">client → server</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"type"</span>: <span class="json-string">"auth"</span>, <span class="json-key">"token"</span>: <span class="json-string">"your-jwt-token"</span> }</pre></div>
+
+  <h4>پاسخ موفق / ناموفق</h4>
+  <span class="ws-msg-type ws-server">server → client</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre><span class="json-comment">// موفق</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"auth_success"</span>, <span class="json-key">"userId"</span>: <span class="json-string">"uuid"</span> }
+
+<span class="json-comment">// ناموفق</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"auth_failed"</span>, <span class="json-key">"message"</span>: <span class="json-string">"Invalid token"</span> }</pre></div>
+</section>
+
+<section id="ws-subscribe">
+  <h2><span class="icon">📥</span> ۱۳.۲ اشتراک در صفحه (Subscribe Page)</h2>
+
+  <span class="ws-msg-type ws-client">client → server</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"type"</span>: <span class="json-string">"subscribe_page"</span>, <span class="json-key">"pageId"</span>: <span class="json-string">"uuid-of-page"</span> }</pre></div>
+
+  <h4>پاسخ موفق</h4>
+  <span class="ws-msg-type ws-server">server → client</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"type"</span>: <span class="json-string">"subscribed"</span>,
+  <span class="json-key">"pageId"</span>: <span class="json-string">"uuid"</span>,
+  <span class="json-key">"title"</span>: <span class="json-string">"Main Dashboard"</span>,
+  <span class="json-key">"widgetCount"</span>: <span class="json-number">25</span>,
+  <span class="json-key">"boundWidgets"</span>: <span class="json-number">20</span>,
+  <span class="json-key">"serverTime"</span>: <span class="json-string">"ISO8601"</span>
+}</pre></div>
+  <p><code>widgetCount</code> = کل ویجت‌ها • <code>boundWidgets</code> = ویجت‌های متصل به تگ</p>
+
+  <h4>مقادیر کش‌شده (خودکار پس از subscribe)</h4>
+  <span class="ws-msg-type ws-server">server → client</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"type"</span>: <span class="json-string">"data_batch"</span>,
+  <span class="json-key">"pageId"</span>: <span class="json-string">"uuid"</span>,
+  <span class="json-key">"updates"</span>: [ <span class="json-comment">/* آخرین مقادیر از data_logs */</span> ],
+  <span class="json-key">"count"</span>: <span class="json-number">20</span>,
+  <span class="json-key">"cached"</span>: <span class="json-boolean">true</span>,
+  <span class="json-key">"serverTime"</span>: <span class="json-string">"ISO8601"</span>
+}</pre></div>
+
+  <h4>لغو اشتراک</h4>
+  <span class="ws-msg-type ws-client">client → server</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"type"</span>: <span class="json-string">"unsubscribe"</span> }</pre></div>
+  <span class="ws-msg-type ws-server">server → client</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"type"</span>: <span class="json-string">"unsubscribed"</span> }</pre></div>
+
+  <h4>خطاها</h4>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre><span class="json-comment">// احراز هویت نشده</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"error"</span>, <span class="json-key">"message"</span>: <span class="json-string">"Not authenticated"</span> }
+
+<span class="json-comment">// صفحه یافت نشد</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"error"</span>, <span class="json-key">"message"</span>: <span class="json-string">"Page not found"</span> }
+
+<span class="json-comment">// pageId اجباری</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"error"</span>, <span class="json-key">"message"</span>: <span class="json-string">"pageId is required"</span> }</pre></div>
+</section>
+
+<section id="ws-data">
+  <h2><span class="icon">📊</span> ۱۳.۳ دریافت داده (Data Batch)</h2>
+  <p>سرور هر <strong>۲۰۰ میلی‌ثانیه</strong> تغییرات تجمیع‌شده را ارسال می‌کند:</p>
+  <span class="ws-msg-type ws-event">event (هر 200ms)</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"type"</span>: <span class="json-string">"data_batch"</span>,
+  <span class="json-key">"pageId"</span>: <span class="json-string">"uuid"</span>,
+  <span class="json-key">"updates"</span>: [
+    {
+      <span class="json-key">"widgetId"</span>: <span class="json-string">"widget-uuid"</span>,
+      <span class="json-key">"tagId"</span>: <span class="json-number">1</span>,
+      <span class="json-key">"tagName"</span>: <span class="json-string">"SIM.UNIT02.PUMP101.FIC-101.PV"</span>,
+      <span class="json-key">"value"</span>: <span class="json-number">45.5</span>,
+      <span class="json-key">"boolValue"</span>: <span class="json-boolean">true</span>,
+      <span class="json-key">"currentState"</span>: <span class="json-null">null</span>,
+      <span class="json-key">"quality"</span>: <span class="json-string">"good"</span>,
+      <span class="json-key">"timestamp"</span>: <span class="json-string">"2026-08-15T10:00:00.000Z"</span>
+    }
+  ],
+  <span class="json-key">"count"</span>: <span class="json-number">5</span>,
+  <span class="json-key">"serverTime"</span>: <span class="json-string">"ISO8601"</span>
+}</pre></div>
+
+  <h4>فیلدهای هر update</h4>
+  <table>
+    <tr><th>فیلد</th><th>نوع</th><th>توضیح</th></tr>
+    <tr><td><code>widgetId</code></td><td>string</td><td>شناسه ویجت در صفحه</td></tr>
+    <tr><td><code>tagId</code></td><td>int | null</td><td>شناسه تگ (از جدول tags)</td></tr>
+    <tr><td><code>tagName</code></td><td>string | null</td><td>نام تگ (همان boundTagId)</td></tr>
+    <tr><td><code>value</code></td><td>number</td><td>مقدار عددی</td></tr>
+    <tr><td><code>boolValue</code></td><td>boolean</td><td><code>value !== 0</code></td></tr>
+    <tr><td><code>currentState</code></td><td>string | null</td><td>وضعیت (ویجت‌های state)</td></tr>
+    <tr><td><code>quality</code></td><td>string</td><td><code>good</code> | <code>bad</code></td></tr>
+    <tr><td><code>timestamp</code></td><td>ISO8601</td><td>زمان اندازه‌گیری</td></tr>
+  </table>
+
+  <div class="note">
+    <div class="note-title">💡 منطق فیلتر</div>
+    سرور برای هر client بررسی می‌کند که آیا tag دریافتی در mapping صفحه آن client وجود دارد یا نه. فقط داده‌های مرتبط ارسال می‌شوند.
+  </div>
+</section>
+
+<section id="ws-write">
+  <h2><span class="icon">✍️</span> ۱۳.۴ نوشتن مقدار (Write)</h2>
+  <span class="ws-msg-type ws-client">client → server</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{
+  <span class="json-key">"type"</span>: <span class="json-string">"write"</span>,
+  <span class="json-key">"widgetId"</span>: <span class="json-string">"widget-uuid"</span>,
+  <span class="json-key">"value"</span>: <span class="json-number">75.0</span>,
+  <span class="json-key">"tagName"</span>: <span class="json-string">"optional"</span>,
+  <span class="json-key">"tagId"</span>: <span class="json-number">1</span>,
+  <span class="json-key">"label"</span>: <span class="json-string">"optional"</span>
+}</pre></div>
+
+  <h4>پاسخ تأیید</h4>
+  <span class="ws-msg-type ws-server">server → client</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"type"</span>: <span class="json-string">"write_ack"</span>, <span class="json-key">"widgetId"</span>: <span class="json-string">"widget-uuid"</span>, <span class="json-key">"value"</span>: <span class="json-number">75.0</span> }</pre></div>
+
+  <div class="note">
+    <div class="note-title">📋 رفتار Write</div>
+    <ul>
+      <li>مقدار در <code>data_logs</code> لاگ می‌شود</li>
+      <li>اگر <code>tagId</code> داده شود، جدول <code>tags</code> هم آپدیت می‌شود</li>
+      <li>مقدار به همه کلاینت‌های subscribed همان صفحه broadcast می‌شود</li>
+      <li><code>tagName</code> و <code>label</code> اختیاری هستند</li>
+    </ul>
+  </div>
+
+  <h4>خطاها</h4>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre><span class="json-comment">// فیلدهای اجباری</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"error"</span>, <span class="json-key">"message"</span>: <span class="json-string">"widgetId and value are required"</span> }
+
+<span class="json-comment">// خطای نوشتن</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"error"</span>, <span class="json-key">"message"</span>: <span class="json-string">"Write failed"</span> }</pre></div>
+
+  <h3>۱۳.۵ Heartbeat (Ping/Pong)</h3>
+  <span class="ws-msg-type ws-client">client → server</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"type"</span>: <span class="json-string">"ping"</span> }</pre></div>
+  <span class="ws-msg-type ws-server">server → client</span>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"type"</span>: <span class="json-string">"pong"</span>, <span class="json-key">"serverTime"</span>: <span class="json-string">"ISO8601"</span> }</pre></div>
+
+  <h3>۱۳.۶ خطاها</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre><span class="json-comment">// JSON نامعتبر</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"error"</span>, <span class="json-key">"message"</span>: <span class="json-string">"Invalid message format"</span> }
+
+<span class="json-comment">// نوع ناشناخته</span>
+{ <span class="json-key">"type"</span>: <span class="json-string">"error"</span>, <span class="json-key">"message"</span>: <span class="json-string">"Unknown message type: xxx"</span> }</pre></div>
+</section>
+
+<section id="ws-tagengine">
+  <h2><span class="icon">⚙️</span> ۱۳.۷ Tag Engine (منبع داده)</h2>
+  <div class="note success">
+    <div class="note-title">📡 جریان داده</div>
+    Tag Engine هر <code>poll_interval</code> میلی‌ثانیه تگ‌ها را می‌خواند، در DB لاگ می‌کند، و از طریق callback به WebSocket اطلاع می‌دهد. WebSocket سپس بر اساس mapping صفحه، داده را batch و ارسال می‌کند.
+  </div>
+
+  <h4>پروتکل‌های پشتیبانی‌شده</h4>
+  <table>
+    <tr><th>پروتکل</th><th>خواندن</th><th>نوشتن</th><th>توضیح</th></tr>
+    <tr><td><code>simulation</code></td><td>✅</td><td>✅</td><td>شبیه‌سازی server-side</td></tr>
+    <tr><td><code>mqtt</code></td><td>✅</td><td>❌</td><td>مقدار از MQTT service (setMqttValue)</td></tr>
+    <tr><td><code>modbusTcp</code></td><td>✅</td><td>✅</td><td>خواندن/نوشتن register</td></tr>
+    <tr><td><code>opcua</code></td><td>✅</td><td>✅</td><td>خواندن/نوشتن node</td></tr>
+  </table>
+
+  <h4>الگوهای شبیه‌سازی (simulation pattern)</h4>
+  <table>
+    <tr><th>pattern</th><th>رفتار</th></tr>
+    <tr><td><code>sine</code></td><td>موج سینوسی</td></tr>
+    <tr><td><code>ramp</code></td><td>شیب خطی تکراری</td></tr>
+    <tr><td><code>square</code></td><td>مربعی (min/max)</td></tr>
+    <tr><td><code>sawtooth</code></td><td>دندانه‌اره‌ای</td></tr>
+    <tr><td><code>random</code></td><td>random walk (پیش‌فرض)</td></tr>
+  </table>
+
+  <h4>انواع داده (data_type)</h4>
+  <table>
+    <tr><th>نوع</th><th>رفتار شبیه‌سازی</th><th>خروجی</th></tr>
+    <tr><td><code>analog</code></td><td>الگو + noise</td><td><code>value</code>, <code>boolValue</code></td></tr>
+    <tr><td><code>digital</code> / <code>boolean</code></td><td>Toggle on/off</td><td><code>value</code> (0/1), <code>boolValue</code>, <code>currentState</code></td></tr>
+    <tr><td><code>state</code></td><td>چرخش بین states</td><td><code>value</code> (index), <code>currentState</code></td></tr>
+  </table>
+
+  <h4>تنظیمات پروتکل (protocol_config)</h4>
+  <h5>simulation</h5>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"min"</span>: <span class="json-number">0</span>, <span class="json-key">"max"</span>: <span class="json-number">100</span>, <span class="json-key">"pattern"</span>: <span class="json-string">"sine"</span>, <span class="json-key">"period"</span>: <span class="json-number">5000</span>, <span class="json-key">"noise"</span>: <span class="json-number">5</span>, <span class="json-key">"states"</span>: [<span class="json-string">"open"</span>,<span class="json-string">"closed"</span>] }</pre></div>
+  <h5>modbusTcp</h5>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"host"</span>: <span class="json-string">"192.168.1.10"</span>, <span class="json-key">"port"</span>: <span class="json-number">502</span>, <span class="json-key">"unitId"</span>: <span class="json-number">1</span>, <span class="json-key">"address"</span>: <span class="json-number">0</span>, <span class="json-key">"registerType"</span>: <span class="json-string">"holding"</span>, <span class="json-key">"quantity"</span>: <span class="json-number">1</span> }</pre></div>
+  <h5>opcua</h5>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"endpointUrl"</span>: <span class="json-string">"opc.tcp://localhost:4840"</span>, <span class="json-key">"nodeId"</span>: <span class="json-string">"ns=2;i=1"</span>, <span class="json-key">"dataType"</span>: <span class="json-string">"Double"</span> }</pre></div>
+  <h5>mqtt</h5>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre><span class="json-comment">// مقدار از طریق setMqttValue() توسط MQTT service تنظیم می‌شود</span>
+<span class="json-comment">// protocol_config برای mqtt خالی است</span>
+{}</pre></div>
+
+  <h4>رفتارهای مهم Tag Engine</h4>
+  <ul>
+    <li>تگ‌های فعال هر ۳۰ ثانیه از DB بارگذاری می‌شوند (<code>refreshTags</code>)</li>
+    <li>هر poll: مقدار خوانده → آپدیت <code>tags.last_value</code> → لاگ در <code>data_logs</code> → callback به WebSocket</li>
+    <li>خطای poll → <code>quality = 'bad'</code></li>
+    <li>شبیه‌سازی قابل غیرفعال کردن: <code>setSimulationEnabled(false)</code></li>
+    <li>Write روی Modbus: engineering → raw scaling → <code>writeSingleRegister</code></li>
+  </ul>
+</section>
+
+<!-- ERRORS -->
+<section id="errors">
+  <h2><span class="icon">❌</span> ۱۴. کدهای خطا</h2>
+  <table>
+    <tr><th>کد</th><th>معنی</th></tr>
+    <tr><td><span class="status-200">200</span></td><td>موفق</td></tr>
+    <tr><td><span class="status-400">400</span></td><td>درخواست نامعتبر</td></tr>
+    <tr><td><span class="status-401">401</span></td><td>عدم احراز هویت</td></tr>
+    <tr><td><span class="status-403">403</span></td><td>عدم دسترسی کافی</td></tr>
+    <tr><td><span class="status-404">404</span></td><td>منبع یافت نشد</td></tr>
+    <tr><td><span class="status-500">500</span></td><td>خطای داخلی سرور</td></tr>
+    <tr><td><span class="status-400">429</span></td><td>Rate limit</td></tr>
+  </table>
+  <h4>ساختار پاسخ خطا</h4>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>{ <span class="json-key">"error"</span>: <span class="json-string">"Detailed error message"</span> }</pre></div>
+</section>
+
+<!-- RATE LIMIT -->
+<section id="rate-limit">
+  <h2><span class="icon">⏱</span> ۱۵. Rate Limiting</h2>
+  <table>
+    <tr><th>Endpoint</th><th>محدودیت</th></tr>
+    <tr><td><code>/api/auth/*</code></td><td>۲۰ درخواست در ۱۵ دقیقه</td></tr>
+    <tr><td>بقیه endpoints</td><td>۱۰۰ درخواست در ۱ دقیقه</td></tr>
+  </table>
+</section>
+
+<!-- EXAMPLES -->
+<section id="examples">
+  <h2><span class="icon">📚</span> ۱۶. مثال‌ها</h2>
+
+  <h3>مثال کامل JavaScript — WebSocket</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>const ws = new WebSocket('ws://localhost:3000/ws');
+
+ws.onopen = () => {
+  // 1. احراز هویت
+  ws.send(JSON.stringify({ type: 'auth', token: 'your-jwt-token' }));
+};
+
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+  switch (msg.type) {
+    case 'connected':
+      console.log('✅ Connected');
+      break;
+    case 'auth_success':
+      console.log('✅ Authenticated:', msg.userId);
+      // 2. اشتراک در صفحه
+      ws.send(JSON.stringify({ type: 'subscribe_page', pageId: 'your-page-uuid' }));
+      break;
+    case 'subscribed':
+      console.log(`📥 Subscribed: ${msg.title} (${msg.boundWidgets}/${msg.widgetCount} bound)`);
+      break;
+    case 'data_batch':
+      msg.updates.forEach(u => {
+        console.log(`Widget ${u.widgetId}: ${u.value} [${u.quality}]`);
+        // به‌روزرسانی UI
+      });
+      break;
+    case 'write_ack':
+      console.log('✍️ Write confirmed:', msg.widgetId, msg.value);
+      break;
+    case 'pong':
+      break;
+    case 'error':
+      console.error('❌', msg.message);
+      break;
+  }
+};
+
+// نوشتن مقدار (سوییچ / اسلایدر)
+function writeValue(widgetId, value, tagId) {
+  ws.send(JSON.stringify({ type: 'write', widgetId, value, tagId }));
+}
+
+// Heartbeat هر ۳۰ ثانیه
+setInterval(() => {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'ping' }));
+  }
+}, 30000);</pre></div>
+
+  <h3>مثال cURL — REST API</h3>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre># ورود
+curl -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"12345678"}'
+
+# لیست صفحات
+curl http://localhost:3000/api/pages \
+  -H "Authorization: Bearer YOUR_TOKEN"
+
+# نوشتن مقدار
+curl -X POST http://localhost:3000/api/data/write \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"tagId":"tag-001","value":75}'</pre></div>
+</section>
+
+<!-- FLUTTER CONFIG -->
+<section id="flutter-config">
+  <h2><span class="icon">🔧</span> ۱۷. پیکربندی Flutter</h2>
+  <div class="code-block"><button class="copy-btn">کپی</button>
+<pre>class AppConfig {
+  static const String apiBaseUrl = 'http://localhost:3000/api';
+  static const String wsUrl = 'ws://localhost:3000/ws';
+  static const Duration connectionTimeout = Duration(seconds: 10);
+  static const Duration receiveTimeout = Duration(seconds: 10);
+}</pre></div>
+  <div class="note">
+    <div class="note-title">💡 آدرس‌ها</div>
+    <ul>
+      <li><strong>Web:</strong> <code>http://localhost:3000/api</code></li>
+      <li><strong>Android Emulator:</strong> <code>http://10.0.2.2:3000/api</code></li>
+      <li><strong>Physical Device:</strong> <code>http://192.168.1.X:3000/api</code></li>
+    </ul>
+  </div>
+</section>
+
+<footer>📘 مستندات API سیستم SCADA | نسخه 2.0 (اصلاح‌شده از کد واقعی) | ۲۰۲۶-۰۸-۱۵</footer>
+</main>
+
+<button class="back-to-top" id="backToTop">↑</button>
+
+<script>
+function openSidebar(){document.getElementById('sidebar').classList.add('open');document.getElementById('overlay').classList.add('active');document.body.classList.add('sidebar-open')}
+function closeSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('overlay').classList.remove('active');document.body.classList.remove('sidebar-open')}
+function toggleSidebar(){document.getElementById('sidebar').classList.contains('open')?closeSidebar():openSidebar()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSidebar()});
+document.querySelectorAll('.copy-btn').forEach(b=>b.addEventListener('click',function(){navigator.clipboard.writeText(this.parentElement.querySelector('pre').innerText).then(()=>{this.textContent='کپی شد!';setTimeout(()=>this.textContent='کپی',2000)})}));
+const secs=document.querySelectorAll('section[id]'),links=document.querySelectorAll('.nav-link'),bt=document.getElementById('backToTop');
+window.addEventListener('scroll',()=>{let c='';secs.forEach(s=>{if(pageYOffset>=s.offsetTop-100)c=s.id});links.forEach(l=>{l.classList.toggle('active',l.getAttribute('href')==='#'+c)});bt.classList.toggle('visible',pageYOffset>500)});
+links.forEach(l=>l.addEventListener('click',()=>{if(innerWidth<=900)closeSidebar()}));
+document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',function(e){e.preventDefault();const t=document.querySelector(this.getAttribute('href'));if(t)t.scrollIntoView({behavior:'smooth'})}));
+addEventListener('resize',()=>{if(innerWidth>900)closeSidebar()});
+bt.addEventListener('click',()=>scrollTo({top:0,behavior:'smooth'}));
+</script>
+</body>
+</html>

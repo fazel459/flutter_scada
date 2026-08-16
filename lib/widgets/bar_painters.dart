@@ -1004,3 +1004,129 @@ class BatchIndicatorBarPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 
+/// ============ VERTICAL BAR WITH SCALE & DISPLAY PAINTER ============
+class VerticalBarDisplayPainter extends CustomPainter {
+  final ScadaWidget widget;
+  final double blinkOpacity;
+  VerticalBarDisplayPainter(this.widget, {this.blinkOpacity = 1.0});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _drawBackground(canvas, size, widget);
+
+    final v = widget.scaledValue;
+    final pct = _clamp((v - widget.minValue) / (widget.maxValue - widget.minValue));
+    final alarmColor =
+        widget.isInAlarm ? colorFromHex(widget.alarm.alarmColor) : null;
+    final primary = colorFromHex(widget.primaryColor);
+    final color = alarmColor ?? primary;
+
+    const scaleW = 24.0;
+    final barX = scaleW + 6.0;
+    final barW = size.width - barX - 8.0;
+    final barTop = 36.0;
+    final barH = size.height - barTop - 12.0;
+    final cx = barX + barW / 2;
+
+    // --- Digital Display at top ---
+    final displayW = barW.clamp(50.0, 100.0);
+    final displayH = 22.0;
+    final displayBg = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(cx, barTop - displayH / 2 - 2), width: displayW, height: displayH),
+      const Radius.circular(5),
+    );
+    canvas.drawRRect(displayBg, Paint()..color = const Color(0xFF1F2937).withValues(alpha: 0.85));
+    canvas.drawRRect(displayBg, Paint()..color = const Color(0xFF4B5563)..style = PaintingStyle.stroke..strokeWidth = 1);
+
+    final displayText = '${v.toStringAsFixed(0)} ${widget.unit}';
+    _drawTextWithShadow(canvas, cx, barTop - displayH / 2 - 2, displayText, 11, Colors.white, weight: FontWeight.bold);
+
+    // --- Scale on the left side ---
+    final scaleX = 2.0;
+    final scaleTop = barTop;
+    final scaleBottom = barTop + barH;
+
+    canvas.drawLine(
+      Offset(scaleX + 8, scaleTop),
+      Offset(scaleX + 8, scaleBottom),
+      Paint()..color = const Color(0xFF6B7280)..strokeWidth = 1,
+    );
+
+    for (var i = 0; i <= 10; i++) {
+      final ratio = i / 10.0;
+      final tickY = scaleBottom - (scaleBottom - scaleTop) * ratio;
+      final isMajor = i % 2 == 0;
+      final tickLen = isMajor ? 6.0 : 3.0;
+
+      canvas.drawLine(
+        Offset(scaleX + 8 - tickLen, tickY),
+        Offset(scaleX + 8, tickY),
+        Paint()..color = const Color(0xFF9CA3AF)..strokeWidth = isMajor ? 1.2 : 0.8,
+      );
+
+      if (isMajor) {
+        final labelVal = widget.minValue + (widget.maxValue - widget.minValue) * ratio;
+        _drawText(canvas, scaleX + 14, tickY, labelVal.toStringAsFixed(0),
+            7, const Color(0xFF9CA3AF), align: TextAlign.left);
+      }
+    }
+
+    // --- Bar body ---
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(barX, barTop, barW, barH),
+        const Radius.circular(4),
+      ),
+      Paint()..shader = ui.Gradient.linear(
+        Offset(barX, barTop), Offset(barX + barW, barTop),
+        [const Color(0xFF4B5563), const Color(0xFF374151), const Color(0xFF4B5563)],
+        [0.0, 0.5, 1.0],
+      ),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(barX, barTop, barW, barH),
+        const Radius.circular(4),
+      ),
+      Paint()..color = const Color(0xFF6B7280)..style = PaintingStyle.stroke..strokeWidth = 1.5,
+    );
+
+    // --- Fill ---
+    final fillH = (barH - 4) * pct;
+    if (fillH > 0) {
+      final fillRect = Rect.fromLTWH(barX + 2, barTop + barH - 2 - fillH, barW - 4, fillH);
+
+      // Glow
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(fillRect.inflate(3), const Radius.circular(5)),
+        Paint()..color = color.withValues(alpha: 0.25)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(fillRect, const Radius.circular(3)),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(barX, barTop), Offset(barX + barW, barTop),
+            [color.withValues(alpha: 0.6), color, color.withValues(alpha: 0.4)],
+            [0.0, 0.5, 1.0],
+          ),
+      );
+
+      // Surface line
+      canvas.drawLine(
+        Offset(barX + 4, barTop + barH - 2 - fillH),
+        Offset(barX + barW - 4, barTop + barH - 2 - fillH),
+        Paint()..color = Colors.white.withValues(alpha: 0.3)..strokeWidth = 2..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Label
+    _drawText(canvas, cx, size.height - 6, widget.label, 8,
+        colorFromHex(widget.textColor).withValues(alpha: 0.7), align: TextAlign.center);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+}
+
+

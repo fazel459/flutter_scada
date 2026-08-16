@@ -530,13 +530,13 @@ class StaticArrowPainter extends CustomPainter {
       ..lineTo(aw - 12, 6)
       ..lineTo(-aw, 6)
       ..close();
-
     // Glow
     canvas.drawPath(
         bodyPath,
         Paint()
           ..color = color.withValues(alpha: 0.3)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+
     // Fill
     canvas.drawPath(bodyPath, Paint()..color = color);
     // Highlight
@@ -549,6 +549,247 @@ class StaticArrowPainter extends CustomPainter {
 
     canvas.restore();
   }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+}
+
+/// ============ PIPE FLANGED PAINTER ============
+class PipeFlangedPainter extends CustomPainter {
+  final ScadaWidget widget;
+  PipeFlangedPainter(this.widget);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _drawBackground(canvas, size, widget);
+
+    final color = colorFromHex(widget.pipeFlangedColor);
+    final pipeW = widget.pipeFlangedWidth;
+    final flangeScale = widget.pipeFlangedFlangeSize;
+    final boltCount = widget.pipeFlangedBoltCount;
+    final fw = (pipeW * flangeScale).clamp(8.0, 30.0);
+    final ft = (fw * 0.3).clamp(3.0, 8.0);
+    final subtype = widget.pipeFlangedSubtype;
+
+    switch (subtype) {
+      case 'straight':
+        _drawStraightH(canvas, size, color, pipeW, fw, ft, boltCount);
+        break;
+      case 'straight_v':
+        _drawStraightV(canvas, size, color, pipeW, fw, ft, boltCount);
+        break;
+      case 'elbow_90_ur':
+        _drawElbow90(canvas, size, color, pipeW, fw, ft, boltCount, fromBottom: true, toRight: true);
+        break;
+      case 'elbow_90_dl':
+        _drawElbow90(canvas, size, color, pipeW, fw, ft, boltCount, fromBottom: false, toRight: false);
+        break;
+      case 'elbow_90_ul':
+        _drawElbow90(canvas, size, color, pipeW, fw, ft, boltCount, fromBottom: false, toRight: true);
+        break;
+      case 'elbow_90_dr':
+        _drawElbow90(canvas, size, color, pipeW, fw, ft, boltCount, fromBottom: true, toRight: false);
+        break;
+      case 'tee_h':
+        _drawTeeH(canvas, size, color, pipeW, fw, ft, boltCount);
+        break;
+      case 'tee_l':
+        _drawTeeL(canvas, size, color, pipeW, fw, ft, boltCount);
+        break;
+      case 'tee_r':
+        _drawTeeR(canvas, size, color, pipeW, fw, ft, boltCount);
+        break;
+      case 'cross':
+        _drawCross(canvas, size, color, pipeW, fw, ft, boltCount);
+        break;
+      case 'reducing_tee':
+        _drawReducingTee(canvas, size, color, pipeW, fw, ft, boltCount);
+        break;
+    }
+  }
+
+  void _drawStraightH(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts) {
+    final cy = size.height / 2;
+    final pipeTop = cy - pw / 2;
+    _drawPipeSegment(canvas, ft, pipeTop, size.width - ft * 2, pw, color, horizontal: true);
+    _drawFlange(canvas, 0, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    _drawFlange(canvas, size.width - ft, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+  }
+
+  void _drawStraightV(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts) {
+    final cx = size.width / 2;
+    final pipeLeft = cx - pw / 2;
+    _drawPipeSegment(canvas, pipeLeft, ft, pw, size.height - ft * 2, color, horizontal: false);
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, 0, fw, ft, color, vertical: false, bolts: bolts);
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, size.height - ft, fw, ft, color, vertical: false, bolts: bolts);
+  }
+
+  void _drawElbow90(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts,
+      {required bool fromBottom, required bool toRight}) {
+    final w = size.width;
+    final h = size.height;
+    final jx = toRight ? ft : w - ft - pw;
+    final jy = fromBottom ? h - ft - pw : ft;
+
+    // Junction
+    canvas.drawRect(Rect.fromLTWH(jx, jy, pw, pw), Paint()..color = _pipeBody(color));
+    canvas.drawRect(Rect.fromLTWH(jx, jy, pw, pw), Paint()..color = _pipeBorder(color)..style = PaintingStyle.stroke..strokeWidth = 1);
+
+    // Horizontal arm
+    if (toRight) {
+      _drawPipeSegment(canvas, jx + pw, jy, w - ft - jx - pw, pw, color, horizontal: true);
+      _drawFlange(canvas, w - ft, jy - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    } else {
+      _drawPipeSegment(canvas, ft, jy, jx - ft, pw, color, horizontal: true);
+      _drawFlange(canvas, 0, jy - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    }
+
+    // Vertical arm
+    if (fromBottom) {
+      _drawPipeSegment(canvas, jx, ft, pw, jy - ft, color, horizontal: false);
+      _drawFlange(canvas, jx - (fw - pw) / 2, 0, fw, ft, color, vertical: false, bolts: bolts);
+    } else {
+      _drawPipeSegment(canvas, jx, jy + pw, pw, h - ft - jy - pw, color, horizontal: false);
+      _drawFlange(canvas, jx - (fw - pw) / 2, h - ft, fw, ft, color, vertical: false, bolts: bolts);
+    }
+  }
+
+  void _drawTeeH(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts) {
+    final cy = size.height / 2;
+    final branchX = size.width / 2 - pw / 2;
+    final pipeTop = cy - pw / 2;
+
+    // Main horizontal pipe
+    _drawPipeSegment(canvas, ft, pipeTop, size.width - ft * 2, pw, color, horizontal: true);
+    // Branch up
+    _drawPipeSegment(canvas, branchX, ft, pw, cy + pw / 2 - ft, color, horizontal: false);
+    // Junction
+    canvas.drawRect(Rect.fromLTWH(branchX, pipeTop, pw, pw), Paint()..color = _pipeBody(color));
+
+    // Flanges
+    _drawFlange(canvas, 0, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    _drawFlange(canvas, size.width - ft, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    _drawFlange(canvas, branchX - (fw - pw) / 2, 0, fw, ft, color, vertical: false, bolts: bolts);
+  }
+
+  void _drawTeeL(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts) {
+    final cx = size.width / 2;
+    final branchY = size.height / 2 - pw / 2;
+    final pipeLeft = cx - pw / 2;
+
+    _drawPipeSegment(canvas, pipeLeft, ft, pw, size.height - ft * 2, color, horizontal: false);
+    _drawPipeSegment(canvas, ft, branchY, cx + pw / 2 - ft, pw, color, horizontal: true);
+    canvas.drawRect(Rect.fromLTWH(pipeLeft, branchY, pw, pw), Paint()..color = _pipeBody(color));
+
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, 0, fw, ft, color, vertical: false, bolts: bolts);
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, size.height - ft, fw, ft, color, vertical: false, bolts: bolts);
+    _drawFlange(canvas, 0, branchY - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+  }
+
+  void _drawTeeR(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts) {
+    final cx = size.width / 2;
+    final branchY = size.height / 2 - pw / 2;
+    final pipeLeft = cx - pw / 2;
+
+    _drawPipeSegment(canvas, pipeLeft, ft, pw, size.height - ft * 2, color, horizontal: false);
+    _drawPipeSegment(canvas, cx - pw / 2, branchY, size.width - ft - cx + pw / 2, pw, color, horizontal: true);
+    canvas.drawRect(Rect.fromLTWH(pipeLeft, branchY, pw, pw), Paint()..color = _pipeBody(color));
+
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, 0, fw, ft, color, vertical: false, bolts: bolts);
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, size.height - ft, fw, ft, color, vertical: false, bolts: bolts);
+    _drawFlange(canvas, size.width - ft, branchY - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+  }
+
+  void _drawCross(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final pipeTop = cy - pw / 2;
+    final pipeLeft = cx - pw / 2;
+
+    _drawPipeSegment(canvas, ft, pipeTop, size.width - ft * 2, pw, color, horizontal: true);
+    _drawPipeSegment(canvas, pipeLeft, ft, pw, size.height - ft * 2, color, horizontal: false);
+    canvas.drawRect(Rect.fromLTWH(pipeLeft, pipeTop, pw, pw), Paint()..color = _pipeBody(color));
+
+    _drawFlange(canvas, 0, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    _drawFlange(canvas, size.width - ft, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, 0, fw, ft, color, vertical: false, bolts: bolts);
+    _drawFlange(canvas, pipeLeft - (fw - pw) / 2, size.height - ft, fw, ft, color, vertical: false, bolts: bolts);
+  }
+
+  void _drawReducingTee(Canvas canvas, Size size, Color color, double pw, double fw, double ft, int bolts) {
+    final cy = size.height / 2;
+    final branchX = size.width / 2 - pw / 2;
+    final pipeTop = cy - pw / 2;
+    final smallPw = pw * 0.6;
+    final smallFw = fw * 0.7;
+
+    _drawPipeSegment(canvas, ft, pipeTop, size.width - ft * 2, pw, color, horizontal: true);
+    _drawPipeSegment(canvas, branchX + (pw - smallPw) / 2, ft, smallPw, cy + pw / 2 - ft - smallPw / 2, color, horizontal: false);
+    canvas.drawRect(Rect.fromLTWH(branchX, pipeTop, pw, pw), Paint()..color = _pipeBody(color));
+
+    _drawFlange(canvas, 0, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    _drawFlange(canvas, size.width - ft, pipeTop - (fw - pw) / 2, ft, fw, color, vertical: true, bolts: bolts);
+    _drawFlange(canvas, branchX + (pw - smallFw) / 2, 0, smallFw, ft, color, vertical: false, bolts: (bolts * 0.7).round().clamp(2, 6));
+  }
+
+  void _drawPipeSegment(Canvas canvas, double x, double y, double w, double h, Color color, {required bool horizontal}) {
+    final rect = Rect.fromLTWH(x, y, w, h);
+    canvas.drawRect(rect, Paint()..color = _pipeBody(color));
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          horizontal ? Offset(x, y) : Offset(x, y),
+          horizontal ? Offset(x, y + h) : Offset(x + w, y),
+          [color.withValues(alpha: 0.4), color.withValues(alpha: 0.15), color.withValues(alpha: 0.4)],
+          [0.0, 0.5, 1.0],
+        ),
+    );
+    canvas.drawRect(rect, Paint()..color = _pipeBorder(color)..style = PaintingStyle.stroke..strokeWidth = 1);
+  }
+
+  void _drawFlange(Canvas canvas, double x, double y, double w, double h, Color color,
+      {required bool vertical, required int bolts}) {
+    final rect = RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), const Radius.circular(2));
+
+    // Flange body with metallic gradient
+    canvas.drawRRect(rect, Paint()..color = _flangeBody(color));
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(x, y), vertical ? Offset(x, y + h) : Offset(x + w, y),
+          [color.withValues(alpha: 0.5), color.withValues(alpha: 0.2), color.withValues(alpha: 0.5)],
+          [0.0, 0.3, 1.0],
+        ),
+    );
+    canvas.drawRRect(rect, Paint()..color = _pipeBorder(color)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+
+    // Bolts
+    final boltColor = _boltColor(color);
+    final boltHighlight = color.withValues(alpha: 0.4);
+    final margin = 3.0;
+    if (vertical) {
+      final bx = x + w / 2;
+      for (var i = 0; i < bolts; i++) {
+        final by = y + margin + (h - margin * 2) * i / (bolts - 1).clamp(1, bolts - 1);
+        canvas.drawCircle(Offset(bx, by), 2.0, Paint()..color = boltColor);
+        canvas.drawCircle(Offset(bx - 0.5, by - 0.5), 0.8, Paint()..color = boltHighlight);
+      }
+    } else {
+      final by = y + h / 2;
+      for (var i = 0; i < bolts; i++) {
+        final bx = x + margin + (w - margin * 2) * i / (bolts - 1).clamp(1, bolts - 1);
+        canvas.drawCircle(Offset(bx, by), 2.0, Paint()..color = boltColor);
+        canvas.drawCircle(Offset(bx - 0.5, by - 0.5), 0.8, Paint()..color = boltHighlight);
+      }
+    }
+  }
+
+  Color _pipeBody(Color base) => Color.lerp(base, const Color(0xFF1A1A2E), 0.3)!;
+  Color _flangeBody(Color base) => Color.lerp(base, const Color(0xFF4A5568), 0.15)!;
+  Color _pipeBorder(Color base) => Color.lerp(base, const Color(0xFF2D3748), 0.4)!;
+  Color _boltColor(Color base) => Color.lerp(base, const Color(0xFF0F172A), 0.5)!;
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;

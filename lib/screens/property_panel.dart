@@ -109,18 +109,15 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
           ),
           // Content with scroll
           Flexible(
-            child: Scrollbar(
-              thumbVisibility: true,
-              child: ListView(
-                padding: const EdgeInsets.all(10),
-                shrinkWrap: true,
-                children: [
-                  if (_tabIndex == 0) ..._buildGeneralTab(widget),
-                  if (_tabIndex == 1) ..._buildDataTab(widget),
-                  if (_tabIndex == 2) ..._buildAlarmTab(widget),
-                  if (_tabIndex == 3) ..._buildStyleTab(widget),
-                ],
-              ),
+            child: ListView(
+              padding: const EdgeInsets.all(10),
+              shrinkWrap: true,
+              children: [
+                if (_tabIndex == 0) ..._buildGeneralTab(widget),
+                if (_tabIndex == 1) ..._buildDataTab(widget),
+                if (_tabIndex == 2) ..._buildAlarmTab(widget),
+                if (_tabIndex == 3) ..._buildStyleTab(widget),
+              ],
             ),
           ),
         ],
@@ -325,6 +322,32 @@ class _PropertyPanelState extends ConsumerState<PropertyPanel> {
         )),
         _colorField('Pipe Color', w.staticPipeColor, (v) => _update(w.copyWith(staticPipeColor: v))),
         _numberField('Pipe Width', w.staticPipeWidth, (v) => _update(w.copyWith(staticPipeWidth: v))),
+      ],
+      if (w.type == WidgetType.pipeFlanged) ...[
+        _field('Pipe Type', DropdownButtonFormField<String>(
+          initialValue: w.pipeFlangedSubtype,
+          dropdownColor: const Color(0xFF1E293B),
+          style: const TextStyle(color: Colors.white, fontSize: 12),
+          decoration: _inputDecoration(),
+          items: const [
+            DropdownMenuItem(value: 'straight', child: Text('Straight ─')),
+            DropdownMenuItem(value: 'straight_v', child: Text('Straight Vertical │')),
+            DropdownMenuItem(value: 'elbow_90_ur', child: Text('Elbow ┐ (Up-Right)')),
+            DropdownMenuItem(value: 'elbow_90_dl', child: Text('Elbow └ (Down-Left)')),
+            DropdownMenuItem(value: 'elbow_90_ul', child: Text('Elbow ┘ (Up-Left)')),
+            DropdownMenuItem(value: 'elbow_90_dr', child: Text('Elbow ┌ (Down-Right)')),
+            DropdownMenuItem(value: 'tee_h', child: Text('Tee ┬ (Branch Up)')),
+            DropdownMenuItem(value: 'tee_l', child: Text('Tee ├ (Branch Left)')),
+            DropdownMenuItem(value: 'tee_r', child: Text('Tee ┤ (Branch Right)')),
+            DropdownMenuItem(value: 'cross', child: Text('Cross ┼')),
+            DropdownMenuItem(value: 'reducing_tee', child: Text('Reducing Tee')),
+          ],
+          onChanged: (v) => _update(w.copyWith(pipeFlangedSubtype: v ?? 'straight')),
+        )),
+        _colorField('Pipe Color', w.pipeFlangedColor, (v) => _update(w.copyWith(pipeFlangedColor: v))),
+        _numberField('Pipe Width', w.pipeFlangedWidth, (v) => _update(w.copyWith(pipeFlangedWidth: v))),
+        _numberField('Flange Size', w.pipeFlangedFlangeSize, (v) => _update(w.copyWith(pipeFlangedFlangeSize: v.clamp(1.5, 4.0)))),
+        _numberField('Bolt Count', w.pipeFlangedBoltCount.toDouble(), (v) => _update(w.copyWith(pipeFlangedBoltCount: v.round().clamp(2, 8)))),
       ],
       if (w.type == WidgetType.staticPanel) ...[
         _textField('Title', w.staticPanelTitle, (v) => _update(w.copyWith(staticPanelTitle: v))),
